@@ -49,6 +49,10 @@ export interface RuntimeOptions {
   mcp?: McpHub;
   /** Set when an earlier VM for this session existed and its state is gone. */
   stateLost?: string;
+  /** Advice for a "command not found" (exit 127). */
+  missingHint?: (command: string) => string | null;
+  /** Called before each shell command; may return a promise to wait on. */
+  shellReady?: (command: string) => Promise<void> | undefined;
 }
 
 export class Runtime {
@@ -57,6 +61,8 @@ export class Runtime {
   readonly detachMs: number;
   private rules: Rules;
   private mcp?: McpHub;
+  private missingHint?: (command: string) => string | null;
+  private shellReady?: (command: string) => Promise<void> | undefined;
   private ctx: vm.Context;
   private scripts = new Map<number, Script>();
   private queue: Script[] = [];
@@ -77,6 +83,8 @@ export class Runtime {
     this.detachMs = opts.detachMs ?? DETACH_MS;
     this.rules = opts.rules ?? loadRules(opts.cwd);
     this.mcp = opts.mcp;
+    this.missingHint = opts.missingHint;
+    this.shellReady = opts.shellReady;
     this.ctx = vm.createContext({});
     this.installGlobals();
     if (opts.stateLost) this.push({ kind: "notice", at: now(), text: opts.stateLost });
@@ -358,6 +366,8 @@ export class Runtime {
       outDir: this.outDir,
       check: (cmd) => firstMatch(this.rules.shell, cmd),
       nextId: () => `sh${++this.shellSeq}`,
+      missingHint: this.missingHint,
+      ready: this.shellReady,
       onBackground: (t) => this.tasks.set(t.taskId, t),
       onTaskDone: (t) => {
         let tail = "";

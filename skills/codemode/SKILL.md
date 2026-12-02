@@ -1,9 +1,11 @@
 ---
 name: codemode
-description: Work in Code Mode - send whole plans (searches, reads, edits, tests, MCP calls) as one JavaScript script to a persistent REPL through the codemode CLI, instead of many single tool calls. Use for multi-step code work, fan-out reads and searches, long builds or dev servers, and MCP tool use.
+description: Use only when this session has no built-in REPL tool (Claude Code's own Code Mode). Then send whole plans (searches, reads, edits, tests, MCP calls) as one JavaScript script to a persistent REPL through the codemode CLI, instead of many single tool calls - for multi-step code work, fan-out searches, long builds or dev servers.
 ---
 
 # Code Mode
+
+**If you already have a `REPL` tool (Claude Code's built-in Code Mode), do not use codemode.** Use your own REPL. Two VMs give two sets of rules and no gain.
 
 In Code Mode you do not call Bash, Read, Edit, Grep or MCP tools one by one. You write one JavaScript program, send it to a persistent REPL, and get back one result. Everything else runs inside that program.
 
@@ -21,7 +23,7 @@ const hits = await $`rg -l "maxAttempts" src`.lines();
 JS
 ```
 
-If `codemode` is not found, install it: `bun install -g github:lagz0ne/codemode` (needs Bun 1.1+).
+If `codemode` is not found, install it once: `bun install -g github:lagz0ne/codemode` (needs Bun 1.1+). If that fails, stop and tell the user. Do not retry the install, and do not fall back to many single tool calls without saying so.
 
 ## Why: the cost is the round trip, not the work
 
@@ -74,6 +76,7 @@ When the user must approve each step, use `codemode repl --sync`: it waits for t
 
 - `$` is a template tag. Each `${value}` becomes one single-quoted argument. Write `${x}` bare; **never** `"${x}"`, because your quotes cancel the escaping. Arrays become one argument per item. `${{raw: s}}` splices `s` unquoted.
 - stderr is merged into stdout, so `2>&1` adds nothing.
+- `$` runs the system shell, not Claude Code's. codemode adds pinned `rg`, `fd` and `jq` when the system has none (fetched on first start, SHA-256 checked; see `codemode tools`). If a command still fails with exit 127, read the `note`: it gives a fallback, such as `git grep -n` for `rg` (same exit-1 rule).
 - A non-zero exit throws a `ShellError`, except **exit 1 from the last command on the line** when it is `grep`, `rg`, `egrep`, `fgrep`, `find`, `diff`, `test`, `[`, `git diff` or `git grep`. Then exit 1 is an answer ("no match", "files differ", "false"): it does not throw, and `note` says how to read it. Exit 2 or more still throws. Do not add `|| true` or `.nothrow()` to searches.
 - A successful command keeps its whole output: past 30 000 bytes, `stdout` holds the start, `truncated` is true, and `file` names a file with all of it (up to 64 MiB). `.text()` on the promise reads it all. A failing command's output can lose its middle.
 - Past its timeout (default 600 s, `.timeout(ms)` up to 7 200 000), a command is **not** killed. It moves to the background: the await resolves with `exitCode: null` and `running: {taskId, outputPath}`. Check `running` before you trust the output, and read `outputPath` later instead of running it again. A command that starts with `sleep` is stopped at its timeout instead.

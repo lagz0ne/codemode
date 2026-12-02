@@ -37,6 +37,10 @@ export interface ShellHost {
   nextId(): string;
   onBackground(task: BackgroundTask): void;
   onTaskDone(task: BackgroundTask): void;
+  /** Resolves when tools this command may need are ready (e.g. a download in flight). */
+  ready?(command: string): Promise<void> | undefined;
+  /** Advice for a "command not found" (exit 127), or null. */
+  missingHint?(command: string): string | null;
 }
 
 /** Per-script hooks so abort() can kill a script's commands. */
@@ -247,6 +251,8 @@ export async function runShell(
     return out;
   };
   if (owner?.aborted()) return fail("the script was aborted");
+  const wait = host.ready?.(command);
+  if (wait) await wait;
   const denied = host.check(command);
   if (denied) return fail(`denied: ${denied}`);
   if (/(^|[\s;|&])(nohup|setsid|disown)(\s|$)|[^&]&\s*$/.test(command)) {
@@ -365,6 +371,11 @@ export async function runShell(
     fs.rmSync(file, { force: true });
     out.stdout = head.toString("utf8");
     return fail("the script was aborted");
+  }
+  if (code === 127 && host.missingHint) {
+    const m = head.toString("utf8").match(/(?:^|\n)(?:\S+: )?(?:line \d+: )?([\w.+-]+): (?:command )?not found/);
+    const hint = m ? host.missingHint(m[1]) : null;
+    if (hint) out.note = hint;
   }
   const willThrow = !ok && opts.throws;
   if (bytes <= INLINE_LIMIT) {

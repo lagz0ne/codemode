@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { sessionPaths, type SessionPaths } from "./session.ts";
 import { runDaemon, POLL_DEFAULT_MS, type ReplRequest } from "./daemon.ts";
+import { FALLBACK, TOOLS, binDir, ensureTools, toolStatus } from "./toolchain.ts";
 // Embedded so a compiled binary can install the skill without the repo.
 import SKILL_MD from "../skills/codemode/SKILL.md" with { type: "text" };
 
@@ -29,13 +30,17 @@ People and scripts:
   codemode kill TASK            stop a background task (e.g. sh3)
   codemode stop                 stop this project's daemon (VM state is lost)
   codemode api                  print the globals as TypeScript declarations
+  codemode tools [install [NAME...]]
+                                show or install the pinned rg, fd, jq
+                                (the daemon also fetches missing ones itself)
   codemode install-skill [--project]
                                 copy the skill to ~/.claude/skills/codemode
                                 (or ./.claude/skills/codemode with --project)
   codemode daemon               run the daemon in the foreground (internal)
 
 Environment: CODEMODE_SESSION (separate VM per value), CODEMODE_HOME (default ~/.codemode),
-CODEMODE_IDLE_MS (daemon exits when idle this long, default 6 h).
+CODEMODE_IDLE_MS (daemon exits when idle this long, default 6 h),
+CODEMODE_NO_DOWNLOAD=1 (never fetch the pinned tools).
 Rules: ~/.config/codemode/rules.json and <project>/.codemode/rules.json (see README).`;
 
 function die(msg: string, code = 2): never {
@@ -167,6 +172,20 @@ async function main() {
     case "api": {
       const m = SKILL_MD.match(/```ts\n(\/\/ codemode globals[\s\S]*?)```/);
       console.log(m ? m[1].trim() : "declarations block not found in SKILL.md");
+      return;
+    }
+    case "tools": {
+      if (rest[0] === "install") {
+        const rs = await ensureTools({ names: rest.length > 1 ? rest.slice(1) : undefined });
+        for (const r of rs) console.log(`${r.ok ? "ok  " : "FAIL"} ${r.name}: ${r.message}`);
+        if (rs.some((r) => !r.ok)) process.exit(1);
+        return;
+      }
+      console.log(`bundled tools dir: ${binDir()} (appended to PATH for $)`);
+      for (const s of toolStatus()) {
+        const pinned = TOOLS.find((t) => t.name === s.name)!;
+        console.log(`${s.name.padEnd(3)} ${s.state.padEnd(8)} ${s.path ?? (s.supported ? `run: codemode tools install ${s.name}` : `no pinned build here; fallback: ${FALLBACK[s.name]}`)}${s.state === "bundled" ? ` (${pinned.version})` : ""}`);
+      }
       return;
     }
     case "install-skill": {

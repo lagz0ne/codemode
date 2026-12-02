@@ -49,12 +49,30 @@ bun install -g github:lagz0ne/codemode
 git clone https://github.com/lagz0ne/codemode && cd codemode && bun install && bun run build   # dist/codemode
 
 # Skill: pick one
-codemode install-skill            # ~/.claude/skills/codemode/SKILL.md
-codemode install-skill --project  # ./.claude/skills/codemode/SKILL.md
+codemode install-skill --project  # ./.claude/skills/codemode/SKILL.md  (recommended: only this project)
+codemode install-skill            # ~/.claude/skills/codemode/SKILL.md   (every session on this machine)
 # or as a Claude Code plugin
 #   /plugin marketplace add lagz0ne/codemode
 #   /plugin install codemode@codemode
 ```
+
+Install scope: a user-scope skill shows in every Claude Code session. The skill tells the model to stay out of sessions that already have the built-in Code Mode (`REPL` tool), but `--project` keeps it to the projects that want it.
+
+## Bundled tools: rg, fd, jq
+
+Models trained on Claude Code expect `rg` (Claude Code ships its own), but `$` runs the system shell. So codemode keeps pinned copies of the tools scripts reach for most:
+
+| Tool | Version | Source |
+|---|---|---|
+| `rg` | 14.1.1 | github.com/BurntSushi/ripgrep releases |
+| `fd` | 10.2.0 | github.com/sharkdp/fd releases |
+| `jq` | 1.7.1 | github.com/jqlang/jq releases |
+
+- Builds for Linux and macOS, x64 and arm64. Each download is checked against a pinned SHA-256 (rg and jq: the projects' published sums).
+- They go to `~/.codemode/bin`, which is **appended** to `PATH` for `$`: a system copy wins.
+- The daemon fetches missing ones in the background when it starts. A command that names a tool still downloading waits for it (at most 30 s).
+- `codemode tools` shows the state; `codemode tools install [NAME…]` installs now; `CODEMODE_NO_DOWNLOAD=1` turns downloads off.
+- If a tool is still missing, a `command not found` error carries a `note` with a fallback (`git grep -n` for `rg`).
 
 ## Use
 
@@ -84,7 +102,7 @@ test:
 </event>
 ```
 
-Other commands: `codemode status`, `codemode abort N`, `codemode kill TASK`, `codemode stop`, `codemode api` (prints the TypeScript declarations).
+Other commands: `codemode status`, `codemode abort N`, `codemode kill TASK`, `codemode stop`, `codemode api` (prints the TypeScript declarations), `codemode tools`.
 
 One daemon serves one project: the git top level of the current directory (or `CODEMODE_SESSION` for a separate VM). State lives until the daemon stops (idle 6 h by default, or `codemode stop`). After a restart, the first output says the state was reset.
 
@@ -140,7 +158,7 @@ Differences from the design, and why:
 
 ```bash
 bun install
-bun test          # 33 tests
+bun test          # 37 tests
 bun run typecheck
 bun run build     # dist/codemode
 ```
