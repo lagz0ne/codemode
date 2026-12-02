@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": { "codemode": "src/cli.ts" },
-  "files": ["src", "skill", "README.md", "LICENSE"],
+  "files": ["src", "skills", "hooks", ".claude-plugin", "README.md", "LICENSE"],
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",

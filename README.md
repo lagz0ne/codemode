@@ -59,7 +59,22 @@ codemode install-skill            # ~/.claude/skills/codemode/SKILL.md   (every 
 #   /plugin install codemode@codemode
 ```
 
-Install scope: a user-scope skill shows in every Claude Code session. The skill tells the model to stay out of sessions that already have the built-in Code Mode (`REPL` tool), but `--project` keeps it to the projects that want it.
+## Activation: the same switch as Claude Code's Code Mode
+
+codemode turns on and off with Claude Code's own Code Mode switch, so there is one switch, not two.
+
+| Switch | Built-in Code Mode | codemode |
+|---|---|---|
+| `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` off | off | off |
+| on, and Claude Code turns its Code Mode on (`REPL` tool present) | on | off: the model uses `REPL` |
+| on, but Claude Code refuses it (no `REPL` tool) | off | **on** |
+| `CODEMODE=1` / `CODEMODE=0` | unchanged | forced on / off |
+
+When is the built-in Code Mode refused? Tested with Claude Code 2.1.332: `claude -p` gets `REPL` for Opus, Sonnet and Haiku when the switch comes from `--settings '{"env":{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE":"1"}}'`, but **not** when the switch is only in `~/.claude/settings.json` or the shell env. Other refusals in the source: a tool list that leaves `REPL` out (`--allowedTools`/`--disallowedTools` on core tools), a non-first-party provider (Bedrock, Vertex, a custom `ANTHROPIC_BASE_URL`), remote and worker sessions.
+
+How: the plugin's `SessionStart` hook (`hooks/session-start.sh`) reads the switch. When it is on, the session gets one note: with `REPL`, use it; without it, load the codemode skill and work through `codemode repl`. The skill's description says the same, so it stays out of sessions where the switch is off.
+
+Install as a plugin to get the hook (`/plugin marketplace add lagz0ne/codemode`, then `/plugin install codemode@codemode`). `install-skill` copies only the skill: without the hook there is no note, and the skill stays unused unless the user asks for it.
 
 ## Bundled tools: rg, fd, jq, ast-grep
 
