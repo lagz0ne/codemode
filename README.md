@@ -43,7 +43,10 @@ Why: each tool call is a full model round trip (the whole conversation is read a
 Needs [Bun](https://bun.sh) 1.1 or later.
 
 ```bash
-# CLI (from GitHub)
+# CLI: a release binary (Linux/macOS, x64/arm64; no Bun needed)
+gh release download --repo lagz0ne/codemode --pattern "codemode-$(uname -s | tr A-Z a-z | sed s/darwin/darwin/)-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/').tar.gz" -O - | tar -xz
+install codemode-* ~/.local/bin/codemode   # or any directory on PATH
+# or from source with Bun
 bun install -g github:lagz0ne/codemode
 # or a single binary
 git clone https://github.com/lagz0ne/codemode && cd codemode && bun install && bun run build   # dist/codemode
@@ -163,6 +166,8 @@ bun test          # 38 tests
 bun run typecheck
 bun run build     # dist/codemode
 ```
+
+Release: bump `version` in `package.json`, merge, then push a tag `vX.Y.Z`. The `release` workflow tests, checks the tag against `package.json`, builds the four binaries, and publishes them with `SHA256SUMS` and `SKILL.md`.
 
 ## License
 
