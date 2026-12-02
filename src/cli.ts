@@ -38,6 +38,10 @@ People and scripts:
                                 (or ./.claude/skills/codemode with --project)
   codemode daemon               run the daemon in the foreground (internal)
 
+A script runs in the directory codemode repl was called from: $, file(), edit(),
+write() and path.resolve() resolve relative paths there. The VM (and its variables)
+is shared by every directory of the same git repository.
+
 Environment: CODEMODE_SESSION (separate VM per value), CODEMODE_HOME (default ~/.codemode),
 CODEMODE_IDLE_MS (daemon exits when idle this long, default 6 h),
 CODEMODE_NO_DOWNLOAD=1 (never fetch the pinned tools).
@@ -211,6 +215,8 @@ async function main() {
         timeoutMs: flags["--timeout"] ? Number(flags["--timeout"]) : undefined,
         sync: !!flags["--sync"],
         noWait: !!flags["--no-wait"],
+        // Relative paths in this script resolve against the directory this call ran in.
+        cwd: fs.realpathSync(process.cwd()),
       };
       await ensureDaemon(p);
       const r = await call(p, "/repl", req);

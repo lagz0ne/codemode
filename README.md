@@ -142,7 +142,7 @@ Claude Code checks only the outer `codemode repl` call. Inside a script, codemod
 
 ## MCP tools
 
-codemode reads the same MCP config as Claude Code (`~/.claude.json` user and local scope, `<project>/.mcp.json`) plus `<project>/.codemode/mcp.json`. Servers start on first use. Transports: stdio and Streamable HTTP (no OAuth). Schemas are not preloaded: `searchTools("words")` returns inputs as TypeScript types, `describeTool(name)` the full text. MCP tools throw on error; Claude Code built-ins (`tools.Read`, …) resolve `{error}` because a CLI cannot reach them.
+codemode reads the same MCP config as Claude Code (`~/.claude.json` user and local scope, `<project>/.mcp.json`) plus `<project>/.codemode/mcp.json`. Servers start on first use. Transports: stdio and Streamable HTTP (no OAuth). Schemas are not preloaded: `searchTools("words")` returns inputs as TypeScript types, `describeTool(name)` the full text. `describeTool` also returns the raw `inputSchema`. MCP tools throw on error. `Read`, `Bash`, `Edit` and `Write` have stand-ins (bare and `tools.X`) built on `file`, `$`, `edit` and `write`, so scripts written for the built-in REPL run; other Claude Code built-ins (`tools.Agent`, …) resolve `{error}` because a CLI cannot reach them.
 
 ## Design coverage
 
@@ -169,7 +169,8 @@ Differences from the design, and why:
 - **Not a harness.** Claude Code keeps its own tools; the skill steers the model to `codemode repl`. The VM core (`src/runtime.ts`) has no CLI or socket code, so a standalone harness with its own model loop can reuse it later.
 - **Auto-Poll** is done by `codemode repl` itself: it waits until the script ends or detaches, then prints what is ready.
 - **Permission gate** is a deny-rule file, because commands inside a script do not pass through Claude Code's per-command prompts. There is no interactive prompt, so "pause the 600 s clock" does not apply.
-- **Built-in tools** (`tools.Read`, `tools.Agent`) and image attachments are not reachable from a CLI.
+- **Built-in tools** (`tools.Agent`, `tools.Skill`, web tools) and image attachments are not reachable from a CLI. `Read` of an image or PDF resolves `{error}` and says to call the Read tool directly; the plugin's PreToolUse hook lets that Read through.
+- **Working directory.** One VM per git repository, but each script runs in the directory its `codemode repl` call ran in.
 - **Sandbox**: `node:vm` is not a security boundary (the design says so too). Every real capability goes through the host and its rules; the VM only hides `process`, `require`, `Bun` and `fetch`.
 - **Script timeout** is a wall-clock cap (default and maximum 600 s), not "own running time minus awaited tool calls".
 

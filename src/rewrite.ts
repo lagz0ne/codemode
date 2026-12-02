@@ -32,6 +32,11 @@ export const SCRIPT_PARAMS = [
   "tools",
   "searchTools",
   "describeTool",
+  // Stand-ins for Claude Code's built-in tool globals (scripts written for the built-in REPL call them bare).
+  "Read",
+  "Bash",
+  "Edit",
+  "Write",
 ] as const;
 
 function collectPatternNames(p: Node, out: string[]) {

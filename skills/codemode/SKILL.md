@@ -53,6 +53,7 @@ So: gather everything a decision could need in the script you are already writin
 - Timers (`setTimeout`, `setInterval`) are cleared when the script that set them ends.
 - A script stops 600 s after it starts (`--timeout MS` sets a shorter limit). A synchronous endless loop is stopped by the same limit.
 - Variables last until the daemon restarts. After a restart, the first output says that the REPL state was reset. Define your variables again.
+- A script runs in the directory you called `codemode repl` from. `$`, `file`, `edit`, `write` and `path.resolve` resolve relative paths there, and `cwd` names it. `cd sub/dir && codemode repl ...` reaches the same VM (one VM per git repository) and runs that script in `sub/dir`.
 
 ## How output arrives
 
@@ -87,7 +88,9 @@ When the user must approve each step, use `codemode repl --sync`: it waits for t
 
 ## Tools
 
-`tools.mcp__<server>__<tool>(input)` calls an MCP tool from the project's MCP config (`.mcp.json`, `~/.claude.json`). The schemas are not loaded up front: find a tool with `searchTools("words")`, then read its full description with `describeTool(name)` when `about` says it was cut. **MCP tools throw** on error (`e.message` is the tool's error text, `e.detail` the parsed body). Claude Code's built-in tools (Read, Agent, ...) are not reachable from the REPL; `tools.Read(...)` resolves `{error}`. Use `$`, `file`, `edit` and `write` instead. Use your normal tools for the browser, for subagents and for asking the user.
+`tools.mcp__<server>__<tool>(input)` calls an MCP tool from the project's MCP config (`.mcp.json`, `~/.claude.json`). The schemas are not loaded up front: find a tool with `searchTools("words")`, then read its full description with `describeTool(name)` when `about` says it was cut. **MCP tools throw** on error (`e.message` is the tool's error text, `e.detail` the parsed body). `describeTool` also returns the raw JSON `inputSchema`.
+
+`Read`, `Bash`, `Edit` and `Write` exist as stand-ins (bare and as `tools.Read` etc.), so scripts written for the built-in REPL run here. They resolve `{error}` on failure instead of throwing. `Read` returns numbered text lines. **It cannot show you an image or a PDF**: a CLI returns text only. For those, call the Read tool directly (the plugin lets Read through for image and PDF files). `Bash({run_in_background: true})` starts a background task. Other built-in tools (Agent, Skill, WebFetch, ...) are not reachable: `tools.Agent(...)` resolves `{error}`. Use your normal tools for the browser, for subagents and for asking the user.
 
 ## Example: search, decide, edit and test in one call
 
@@ -124,7 +127,7 @@ interface ShellPromise extends Promise<ShellOutput> {
   quiet(): ShellPromise;
   /** Await at most ms (default 600000, max 7200000); then the command moves to the background. */
   timeout(ms: number): ShellPromise;
-  /** Working directory, relative to the project. */
+  /** Working directory, relative to the script's directory. */
   cwd(dir: string): ShellPromise;
   env(vars: Record<string, string>): ShellPromise;
   /** The whole output, read from the spill file when it was cut (up to 64 MiB). */
@@ -169,7 +172,7 @@ declare function edit(path: string, old: string, next: string, opts?: { all?: bo
 declare function edit(path: string, pairs: [old: string, next: string][], opts?: { all?: boolean; soft?: boolean }): Promise<{ ok: boolean; replacements: number; error?: string }>;
 /** Write a whole file. Makes parent directories. Resolves the byte count. */
 declare function write(path: string, content: string | Uint8Array): Promise<number>;
-/** Lazy file handle. Paths are relative to the project directory. */
+/** Lazy file handle. Paths are relative to the directory codemode repl ran in. */
 declare function file(path: string): {
   path: string;
   text(): Promise<string>;
@@ -191,7 +194,7 @@ declare function sleep(ms: number): Promise<void>;
 declare function running(): { id: number; snippet: string; description?: string; ageMs: number; state: "waiting" | "running" | "detached"; settled: boolean; self: boolean; abort(): boolean }[];
 /** Shell commands that moved to the background. */
 declare function background(): { taskId: string; command: string; outputPath: string; done: boolean; exitCode: number | null; kill(): boolean }[];
-/** The project directory. */
+/** The directory codemode repl ran in (relative paths resolve here). */
 declare const cwd: string;
 declare const path: { join(...p: string[]): string; resolve(...p: string[]): string; dirname(p: string): string; basename(p: string, ext?: string): string; extname(p: string): string; relative(from: string, to: string): string };
 
@@ -199,6 +202,14 @@ declare const path: { join(...p: string[]): string; resolve(...p: string[]): str
 declare const tools: { list(): Promise<string[]>; [name: string]: any };
 /** Find MCP tools by words. `input` is the input schema as a TypeScript type. */
 declare function searchTools(query: string, max?: number): Promise<{ name: string; about: string; input: string }[] | { error: string }>;
-/** Full description and input type of one tool. */
-declare function describeTool(name: string): Promise<{ name: string; description: string; input: string } | { error: string }>;
+/** Full description, input type and JSON input schema of one tool. */
+declare function describeTool(name: string): Promise<{ name: string; description: string; input: string; inputSchema: object } | { error: string }>;
+
+/** Stand-ins for Claude Code's built-in tools. They resolve {error} on failure. */
+/** Numbered text lines (default 2000 from offset 1). Images and PDFs: {error}; call the Read tool directly. */
+declare function Read(input: { file_path: string; offset?: number; limit?: number }): Promise<string | { error: string }>;
+/** Runs through $ without throwing; run_in_background starts a background task at once. */
+declare function Bash(input: { command: string; timeout?: number; run_in_background?: boolean; description?: string }): Promise<ShellOutput | { error: string }>;
+declare function Edit(input: { file_path: string; old_string: string; new_string: string; replace_all?: boolean }): Promise<{ ok: true; replacements: number } | { error: string }>;
+declare function Write(input: { file_path: string; content: string }): Promise<{ ok: true; bytes: number } | { error: string }>;
 ```

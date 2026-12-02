@@ -351,7 +351,7 @@ export class McpHub {
     try {
       const f = await this.find(name);
       if (!f) return { error: `no MCP tool named ${name}` };
-      return { name, description: f.info.description, input: schemaToTs(f.info.inputSchema) };
+      return { name, description: f.info.description, input: schemaToTs(f.info.inputSchema), inputSchema: f.info.inputSchema };
     } catch (e: any) {
       return { error: e.message };
     }

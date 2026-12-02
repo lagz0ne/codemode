@@ -1,5 +1,6 @@
 // End to end through the CLI and the daemon.
 import { afterAll, expect, test } from "bun:test";
+import fs from "node:fs";
 import path from "node:path";
 import { tmpdir } from "./helpers.ts";
 
@@ -8,8 +9,8 @@ const project = tmpdir("cmproj-");
 const cli = path.join(import.meta.dir, "..", "src", "cli.ts");
 const env = { ...process.env, CODEMODE_HOME: home };
 
-async function cm(args: string[], stdin?: string) {
-  const p = Bun.spawn([process.execPath, cli, ...args], { cwd: project, env, stdin: stdin === undefined ? "ignore" : new Blob([stdin]), stdout: "pipe", stderr: "pipe" });
+async function cm(args: string[], stdin?: string, cwd = project) {
+  const p = Bun.spawn([process.execPath, cli, ...args], { cwd, env, stdin: stdin === undefined ? "ignore" : new Blob([stdin]), stdout: "pipe", stderr: "pipe" });
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   await p.exited;
   return { out, err, code: p.exitCode };
@@ -40,6 +41,19 @@ test("12: poll with nothing to wait for returns before its max", async () => {
   const r = await cm(["poll", "--max", "300"]);
   expect(r.out).toContain("(no pending events)");
   expect(Date.now() - t).toBeLessThan(5000);
+});
+
+test("#5: a call from a sub-directory reaches the same VM and runs there", async () => {
+  Bun.spawnSync(["git", "init", "-q"], { cwd: project });
+  await cm(["stop"]);
+  const sub = path.join(project, "pkg", "a");
+  fs.mkdirSync(sub, { recursive: true });
+  fs.writeFileSync(path.join(sub, "here.txt"), "from sub");
+  await cm(["repl", "-e", "const shared = 7"]);
+  const r = await cm(["repl", "-e", "({shared, t: await file('here.txt').text(), pwd: (await $\`pwd\`).stdout.trim()})"], undefined, sub);
+  expect(r.out).toContain("shared: 7");
+  expect(r.out).toContain('t: "from sub"');
+  expect(r.out).toContain(fs.realpathSync(sub));
 });
 
 test("a restarted daemon announces that state was reset", async () => {

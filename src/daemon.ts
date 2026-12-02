@@ -1,5 +1,6 @@
 // The daemon: owns one Runtime and serves it over a unix socket (HTTP).
 import fs from "node:fs";
+import path from "node:path";
 import { Runtime } from "./runtime.ts";
 import { McpHub, loadMcpConfig } from "./mcp.ts";
 import { loadRules } from "./rules.ts";
@@ -18,6 +19,17 @@ export interface ReplRequest {
   sync?: boolean;
   /** Return only the receipt. */
   noWait?: boolean;
+  /** The caller's working directory (absolute). Relative paths in the script resolve here. */
+  cwd?: string;
+}
+
+function callerDir(cwd: unknown): string | undefined {
+  if (typeof cwd !== "string" || !path.isAbsolute(cwd)) return undefined;
+  try {
+    return fs.statSync(cwd).isDirectory() ? cwd : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function runDaemon(p: SessionPaths) {
@@ -93,7 +105,7 @@ export async function runDaemon(p: SessionPaths) {
           case "/repl": {
             const r = body as ReplRequest;
             if (typeof r.code !== "string" || !r.code.trim()) return json({ error: "no code" }, 400);
-            const id = rt.submit(r.code, { description: r.description, timeoutMs: r.timeoutMs });
+            const id = rt.submit(r.code, { description: r.description, timeoutMs: r.timeoutMs, cwd: callerDir(r.cwd) });
             const receipt = `(dispatched #${id})`;
             if (r.noWait) return json({ id, text: `${receipt} Sending it again would run it twice. Run codemode poll for its result.` });
             if (r.sync) await rt.waitSettled(id);

@@ -1,6 +1,7 @@
 // Where a session's daemon lives. One daemon (one VM) per project.
 // The project is CODEMODE_SESSION if set, else the git top level of the cwd,
-// else the cwd. So `cd sub/dir` in a later Bash call reaches the same VM.
+// else the cwd. So `cd sub/dir` in a later Bash call reaches the same VM, and
+// that call's script runs in sub/dir (the CLI sends its cwd with each script).
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

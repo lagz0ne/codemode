@@ -20,6 +20,11 @@ test("14: searchTools returns TS-typed inputs; describeTool returns the whole te
   expect(s.result).toContain("describeTool(");
   const d = await run(rt, `(await describeTool("mcp__mail__list_mail")).description.length`);
   expect(Number(d.result)).toBeGreaterThan(600);
+  // #7: the raw JSON Schema comes with it, as in the built-in REPL.
+  const sch = await run(rt, `const d7 = await describeTool("mcp__mail__list_mail"); ({type: d7.inputSchema.type, props: Object.keys(d7.inputSchema.properties)})`);
+  expect(sch.error).toBeUndefined();
+  expect(sch.result).toContain('type: "object"');
+  expect(sch.result).toContain('"folder"');
   rt.shutdown();
 });
 
@@ -29,7 +34,7 @@ test("MCP tools are callable; they throw on error with detail", async () => {
   expect(ok.result).toBe("2");
   const bad = await run(rt, `let r; try { await tools.mcp__mail__fail({}) } catch (e) { r = {m: e.message, code: e.detail.code} } r`);
   expect(bad.result).toContain(`code: "NOPE"`);
-  const builtin = await run(rt, `(await tools.Read({file_path: "x"})).error`);
+  const builtin = await run(rt, `(await tools.Agent({prompt: "x"})).error`);
   expect(builtin.result).toContain("not reachable");
   const empty = await run(rt, `(await searchTools("")).error`);
   expect(empty.result).toContain("non-empty");

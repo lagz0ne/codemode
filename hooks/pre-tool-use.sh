@@ -5,6 +5,9 @@
 # with a pointer to codemode repl. That is what Claude Code's own Code Mode does: those
 # tools leave the top level and are reached from inside the REPL.
 #
+# Read of an image or a PDF is let through: the built-in Read shows those to the model,
+# and a CLI cannot (codemode's Read() stand-in says so and points here).
+#
 # Stands down for the whole session once it sees REPL or Poll (the built-in Code Mode
 # is on), and always for the built-in REPL's own inner calls (tool_use_id toolu_cc_...).
 # Fails open: no jq, or input it cannot read, means allow.
@@ -47,9 +50,13 @@ case "$tool" in
     cmd="$(field .tool_input.command)"
     printf '%s' "$cmd" | grep -Eq '(^|[^[:alnum:]_-])codemode([^[:alnum:]_-]|$)' && exit 0
     ;;
-  Read | Edit | MultiEdit | Write | Grep | Glob | NotebookEdit | mcp__*) ;;
+  Read)
+    fp="$(field .tool_input.file_path | tr '[:upper:]' '[:lower:]')"
+    case "$fp" in *.png | *.jpg | *.jpeg | *.gif | *.webp | *.bmp | *.pdf) exit 0 ;; esac
+    ;;
+  Edit | MultiEdit | Write | Grep | Glob | NotebookEdit | mcp__*) ;;
   *) exit 0 ;;
 esac
 
-reason="Code Mode is on for this session, and Claude Code refused its own Code Mode here, so codemode stands in: $tool is not a top-level tool now. Do this inside a codemode repl script (load the codemode skill; \$, file, edit, write and tools.mcp__* cover it). CODEMODE=0 turns codemode off."
+reason="Code Mode is on for this session, and Claude Code refused its own Code Mode here, so codemode stands in: $tool is not a top-level tool now. Do this inside a codemode repl script (load the codemode skill; \$, file, edit, write and tools.mcp__* cover it; to look at an image or a PDF, Read is allowed). CODEMODE=0 turns codemode off."
 "$JQ" -n --arg r "$reason" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'

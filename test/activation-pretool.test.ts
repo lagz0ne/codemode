@@ -27,6 +27,15 @@ test("switch on, no REPL: core tools denied, codemode allowed, others untouched"
   expect(call({ ...s, tool_name: "WebFetch", tool_input: {} })).toBe("allow");
 });
 
+test("switch on, no REPL: Read of an image or a PDF passes (a CLI cannot show it)", () => {
+  const s = { session_id: "s5", tool_use_id: "toolu_01", tool_name: "Read" };
+  expect(call({ ...s, tool_input: { file_path: "/tmp/shot.png" } })).toBe("allow");
+  expect(call({ ...s, tool_input: { file_path: "/tmp/Shot.JPEG" } })).toBe("allow");
+  expect(call({ ...s, tool_input: { file_path: "/tmp/spec.pdf" } })).toBe("allow");
+  expect(call({ ...s, tool_input: { file_path: "/tmp/png.ts" } })).toBe("deny");
+  expect(call({ ...s, tool_input: {} })).toBe("deny");
+});
+
 test("switch off or CODEMODE=0: everything allowed", () => {
   const i = { session_id: "s2", tool_use_id: "toolu_01", tool_name: "Read", tool_input: {} };
   expect(call(i, {})).toBe("allow");
