@@ -1,0 +1,11 @@
+{
+  "name": "codemode",
+  "owner": { "name": "lagz0ne" },
+  "plugins": [
+    {
+      "name": "codemode",
+      "source": "./",
+      "description": "Code Mode skill: one persistent JavaScript VM behind codemode repl and codemode poll."
+    }
+  ]
+}

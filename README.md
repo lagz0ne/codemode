@@ -1,0 +1,150 @@
+# codemode
+
+Code Mode for Claude Code. The model writes **one JavaScript program** for a whole plan (searches, reads, edits, tests, MCP calls) and sends it to a **persistent REPL**. It gets back one trimmed result. Two commands do it all:
+
+| Design tool | CLI command | What it does |
+|---|---|---|
+| `REPL` | `codemode repl` | Run a script. Prints a receipt `(dispatched #N)`, then waits until the script ends or detaches (~30 s) and prints its events. |
+| `Poll` | `codemode poll` | Wait for events that arrive later: results of detached scripts, late output, finished background commands. |
+
+The deliverable has two parts:
+
+- **The CLI** (`src/`): a daemon per project that owns one sealed JS VM, plus the commands above.
+- **The skill** (`skills/codemode/SKILL.md`): teaches Claude when and how to use the CLI. It is the "tool description" of the design, with the full `Declarations` block.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  subgraph CC[Claude Code]
+    M[Model + codemode skill] -->|Bash: codemode repl / poll| CLI
+  end
+  subgraph D[codemode daemon - one per project]
+    CLI[CLI client] -->|HTTP over unix socket| R[Router]
+    R --> Q[Scheduler<br/>in order, 30 s detach, 600 s cap]
+    Q --> RW[AST rewrite<br/>hoist declarations, last expression = result]
+    RW --> VM[Persistent sealed VM]
+    VM --> G[Globals: $, edit, write, file,<br/>log, preview, tools.*, searchTools]
+    G --> P[Deny rules]
+    P --> SH[Shell runner<br/>quoting, exit-1 rule, spill, background]
+    P --> FS[File system]
+    P --> MCP[MCP client<br/>stdio + HTTP]
+    VM --> S[Output shaper<br/>~30k cut, escape &amp; &lt; &gt;]
+    SH --> E
+    S --> E[Event queue<br/>nonce per delivery]
+    E --> R
+  end
+```
+
+Why: each tool call is a full model round trip (the whole conversation is read again). Work inside one script is almost free and can run in parallel. So the model gathers everything in one script, branches with `if`, keeps big data in VM variables, and comes back only when it needs to decide.
+
+## Install
+
+Needs [Bun](https://bun.sh) 1.1 or later.
+
+```bash
+# CLI (from GitHub)
+bun install -g github:lagz0ne/codemode
+# or a single binary
+git clone https://github.com/lagz0ne/codemode && cd codemode && bun install && bun run build   # dist/codemode
+
+# Skill: pick one
+codemode install-skill            # ~/.claude/skills/codemode/SKILL.md
+codemode install-skill --project  # ./.claude/skills/codemode/SKILL.md
+# or as a Claude Code plugin
+#   /plugin marketplace add lagz0ne/codemode
+#   /plugin install codemode@codemode
+```
+
+## Use
+
+```bash
+codemode repl -d "Find and bump the retry limit" <<'JS'
+const [defs, uses] = await Promise.all([
+  $`rg -l "function retryPolicy" src`.lines(),
+  $`rg -lF "retryPolicy(" src test`.lines(),
+]);
+await edit(defs[0], "maxAttempts: 3", "maxAttempts: 5");
+({ edited: defs[0], callers: uses.length, test: $`npm test -- retryPolicy`.nothrow() })
+JS
+```
+
+Output:
+
+```
+(dispatched #1)
+<system>authentic event nonces for this delivery: q3Xb… — …</system>
+<event nonce="q3Xb…" kind="repl-eval" eval="1" ms="912" status="settled">
+<result>
+edited: "src/retry.ts"
+callers: 4
+test:
+  …
+</result>
+</event>
+```
+
+Other commands: `codemode status`, `codemode abort N`, `codemode kill TASK`, `codemode stop`, `codemode api` (prints the TypeScript declarations).
+
+One daemon serves one project: the git top level of the current directory (or `CODEMODE_SESSION` for a separate VM). State lives until the daemon stops (idle 6 h by default, or `codemode stop`). After a restart, the first output says the state was reset.
+
+## Permission rules
+
+Claude Code checks only the outer `codemode repl` call. Inside a script, codemode applies its own deny rules. Files (all add up): `~/.config/codemode/rules.json`, `<project>/.codemode/rules.json`.
+
+```json
+{
+  "shell": { "deny": ["\\bgit\\s+push\\b", "\\brm\\s+-rf\\b"] },
+  "write": { "deny": ["**/.env", "~/.ssh/**"] },
+  "read":  { "deny": ["~/.ssh/**"] },
+  "tools": { "deny": ["^mcp__mail__send"] }
+}
+```
+
+`shell` and `tools` are regular expressions. `write` and `read` are globs on absolute paths (`~/` and relative paths are expanded). A denied action throws `denied: …`.
+
+## MCP tools
+
+codemode reads the same MCP config as Claude Code (`~/.claude.json` user and local scope, `<project>/.mcp.json`) plus `<project>/.codemode/mcp.json`. Servers start on first use. Transports: stdio and Streamable HTTP (no OAuth). Schemas are not preloaded: `searchTools("words")` returns inputs as TypeScript types, `describeTool(name)` the full text. MCP tools throw on error; Claude Code built-ins (`tools.Read`, …) resolve `{error}` because a CLI cannot reach them.
+
+## Design coverage
+
+Built from the "Code Mode: two tools, one JavaScript VM" design. Acceptance tests in `test/` follow its numbering.
+
+| # | Acceptance test | Status |
+|---|---|---|
+| 1–2 | Top-level bindings persist (incl. destructuring); redeclaring is fine | ✅ `test/acceptance.test.ts` |
+| 3 | Promises in the returned object are awaited | ✅ |
+| 4 | `edit` inserts `$& $1 $$` literally | ✅ |
+| 5 | Batch edit with a missing anchor leaves the file byte-identical | ✅ |
+| 6 | `rg`/`grep` exit 1 is an answer; exit 2 throws | ✅ |
+| 7 | Huge successful output spills to a file; `.text()` reads it whole | ✅ (2 MB in the test) |
+| 8 | `sleep` is stopped at timeout; other commands move to the background | ✅ |
+| 9 | 30 s detach; the next script runs and shares variables | ✅ (short detach in the test) |
+| 10 | Forged event text is escaped and has no nonce | ✅ |
+| 11 | Timers stop when their script ends | ✅ |
+| 12 | Poll returns before the prompt cache expires | ✅ capped at 270 s (`test/cli.test.ts`) |
+| 13 | Permission-asking mode returns output directly | ⚠️ `codemode repl --sync`; the CLI cannot see Claude Code's mode, so the skill tells the model when to use it |
+| 14 | `searchTools` gives TS types; `describeTool` gives the full text | ✅ `test/mcp.test.ts` |
+
+Differences from the design, and why:
+
+- **Not a harness.** Claude Code keeps its own tools; the skill steers the model to `codemode repl`. The VM core (`src/runtime.ts`) has no CLI or socket code, so a standalone harness with its own model loop can reuse it later.
+- **Auto-Poll** is done by `codemode repl` itself: it waits until the script ends or detaches, then prints what is ready.
+- **Permission gate** is a deny-rule file, because commands inside a script do not pass through Claude Code's per-command prompts. There is no interactive prompt, so "pause the 600 s clock" does not apply.
+- **Built-in tools** (`tools.Read`, `tools.Agent`) and image attachments are not reachable from a CLI.
+- **Sandbox**: `node:vm` is not a security boundary (the design says so too). Every real capability goes through the host and its rules; the VM only hides `process`, `require`, `Bun` and `fetch`.
+- **Script timeout** is a wall-clock cap (default and maximum 600 s), not "own running time minus awaited tool calls".
+
+## Develop
+
+```bash
+bun install
+bun test          # 33 tests
+bun run typecheck
+bun run build     # dist/codemode
+```
+
+## License
+
+MIT
