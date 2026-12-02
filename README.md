@@ -44,7 +44,7 @@ Needs [Bun](https://bun.sh) 1.1 or later.
 
 ```bash
 # CLI: a release binary (Linux/macOS, x64/arm64; no Bun needed)
-gh release download --repo lagz0ne/codemode --pattern "codemode-$(uname -s | tr A-Z a-z | sed s/darwin/darwin/)-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/').tar.gz" -O - | tar -xz
+gh release download --repo lagz0ne/codemode --pattern "codemode-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/').tar.gz" -O - | tar -xz
 install codemode-* ~/.local/bin/codemode   # or any directory on PATH
 # or from source with Bun
 bun install -g github:lagz0ne/codemode
