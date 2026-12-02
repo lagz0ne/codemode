@@ -58,7 +58,7 @@ codemode install-skill            # ~/.claude/skills/codemode/SKILL.md   (every 
 
 Install scope: a user-scope skill shows in every Claude Code session. The skill tells the model to stay out of sessions that already have the built-in Code Mode (`REPL` tool), but `--project` keeps it to the projects that want it.
 
-## Bundled tools: rg, fd, jq
+## Bundled tools: rg, fd, jq, ast-grep
 
 Models trained on Claude Code expect `rg` (Claude Code ships its own), but `$` runs the system shell. So codemode keeps pinned copies of the tools scripts reach for most:
 
@@ -67,8 +67,9 @@ Models trained on Claude Code expect `rg` (Claude Code ships its own), but `$` r
 | `rg` | 14.1.1 | github.com/BurntSushi/ripgrep releases |
 | `fd` | 10.2.0 | github.com/sharkdp/fd releases |
 | `jq` | 1.7.1 | github.com/jqlang/jq releases |
+| `ast-grep` | 0.51.3 | official `@ast-grep/cli-<platform>` npm packages (as its own installer uses) |
 
-- Builds for Linux and macOS, x64 and arm64. Each download is checked against a pinned SHA-256 (rg and jq: the projects' published sums).
+- Builds for Linux and macOS, x64 and arm64. Each download is checked against a pinned SHA-256 (rg and jq: the projects' published sums; ast-grep: cross-checked with npm's sha512 integrity). Linux ast-grep is the glibc build.
 - They go to `~/.codemode/bin`, which is **appended** to `PATH` for `$`: a system copy wins.
 - The daemon fetches missing ones in the background when it starts. A command that names a tool still downloading waits for it (at most 30 s).
 - `codemode tools` shows the state; `codemode tools install [NAME…]` installs now; `CODEMODE_NO_DOWNLOAD=1` turns downloads off.
@@ -158,7 +159,7 @@ Differences from the design, and why:
 
 ```bash
 bun install
-bun test          # 37 tests
+bun test          # 38 tests
 bun run typecheck
 bun run build     # dist/codemode
 ```

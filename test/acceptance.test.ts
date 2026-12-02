@@ -249,3 +249,8 @@ describe("rules", () => {
     expect(fs.existsSync(path.join(cwd, "secret.txt"))).toBe(false);
   });
 });
+
+test("ast-grep exit 1 is an answer", async () => {
+  const { answerNote } = await import("../src/shell.ts");
+  expect(answerNote("ast-grep run -p 'foo($A)' -l ts src")).toContain("no match");
+});

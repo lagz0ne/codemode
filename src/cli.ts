@@ -31,7 +31,7 @@ People and scripts:
   codemode stop                 stop this project's daemon (VM state is lost)
   codemode api                  print the globals as TypeScript declarations
   codemode tools [install [NAME...]]
-                                show or install the pinned rg, fd, jq
+                                show or install the pinned rg, fd, jq, ast-grep
                                 (the daemon also fetches missing ones itself)
   codemode install-skill [--project]
                                 copy the skill to ~/.claude/skills/codemode
@@ -184,7 +184,7 @@ async function main() {
       console.log(`bundled tools dir: ${binDir()} (appended to PATH for $)`);
       for (const s of toolStatus()) {
         const pinned = TOOLS.find((t) => t.name === s.name)!;
-        console.log(`${s.name.padEnd(3)} ${s.state.padEnd(8)} ${s.path ?? (s.supported ? `run: codemode tools install ${s.name}` : `no pinned build here; fallback: ${FALLBACK[s.name]}`)}${s.state === "bundled" ? ` (${pinned.version})` : ""}`);
+        console.log(`${s.name.padEnd(8)} ${s.state.padEnd(8)} ${s.path ?? (s.supported ? `run: codemode tools install ${s.name}` : `no pinned build here; fallback: ${FALLBACK[s.name]}`)}${s.state === "bundled" ? ` (${pinned.version})` : ""}`);
       }
       return;
     }

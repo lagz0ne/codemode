@@ -27,7 +27,7 @@ export async function runDaemon(p: SessionPaths) {
     : undefined;
   fs.writeFileSync(p.epoch, `${process.pid} ${new Date().toISOString()}\n`);
 
-  // Pinned rg/fd/jq: appended to PATH for `$`; missing ones are fetched in
+  // Pinned rg/fd/jq/ast-grep: appended to PATH for `$`; missing ones are fetched in
   // the background so the first script does not wait on a download.
   process.env.PATH = pathWithBin();
   const toolNote = new Map<string, string>();

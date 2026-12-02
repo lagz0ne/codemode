@@ -76,8 +76,9 @@ When the user must approve each step, use `codemode repl --sync`: it waits for t
 
 - `$` is a template tag. Each `${value}` becomes one single-quoted argument. Write `${x}` bare; **never** `"${x}"`, because your quotes cancel the escaping. Arrays become one argument per item. `${{raw: s}}` splices `s` unquoted.
 - stderr is merged into stdout, so `2>&1` adds nothing.
-- `$` runs the system shell, not Claude Code's. codemode adds pinned `rg`, `fd` and `jq` when the system has none (fetched on first start, SHA-256 checked; see `codemode tools`). If a command still fails with exit 127, read the `note`: it gives a fallback, such as `git grep -n` for `rg` (same exit-1 rule).
-- A non-zero exit throws a `ShellError`, except **exit 1 from the last command on the line** when it is `grep`, `rg`, `egrep`, `fgrep`, `find`, `diff`, `test`, `[`, `git diff` or `git grep`. Then exit 1 is an answer ("no match", "files differ", "false"): it does not throw, and `note` says how to read it. Exit 2 or more still throws. Do not add `|| true` or `.nothrow()` to searches.
+- `$` runs the system shell, not Claude Code's. codemode adds pinned `rg`, `fd`, `jq` and `ast-grep` when the system has none (fetched on first start, SHA-256 checked; see `codemode tools`). If a command still fails with exit 127, read the `note`: it gives a fallback, such as `git grep -n` for `rg` (same exit-1 rule).
+- For a change that follows code structure (rename a call, change every `foo(a, b)` to `foo({a, b})`), use ast-grep. Put the pattern in a JS string and pass it as `${pat}`, so its `$A` metavariables reach ast-grep unchanged: `const pat = "foo($A, $B)", to = "foo({a: $A, b: $B})"; await $\`ast-grep run -p ${pat} -r ${to} -l ts src\`` shows the change; add `--update-all` to write it. For one exact spot, `edit()` is simpler.
+- A non-zero exit throws a `ShellError`, except **exit 1 from the last command on the line** when it is `grep`, `rg`, `ast-grep`, `egrep`, `fgrep`, `find`, `diff`, `test`, `[`, `git diff` or `git grep`. Then exit 1 is an answer ("no match", "files differ", "false"): it does not throw, and `note` says how to read it. Exit 2 or more still throws. Do not add `|| true` or `.nothrow()` to searches.
 - A successful command keeps its whole output: past 30 000 bytes, `stdout` holds the start, `truncated` is true, and `file` names a file with all of it (up to 64 MiB). `.text()` on the promise reads it all. A failing command's output can lose its middle.
 - Past its timeout (default 600 s, `.timeout(ms)` up to 7 200 000), a command is **not** killed. It moves to the background: the await resolves with `exitCode: null` and `running: {taskId, outputPath}`. Check `running` before you trust the output, and read `outputPath` later instead of running it again. A command that starts with `sleep` is stopped at its timeout instead.
 - Start a dev server like this: `const server = await $\`npm run dev\`.timeout(3000)`. Never use `nohup`, `setsid` or a trailing `&`: the user cannot see or stop what they start. The user stops background work with `codemode kill TASK`.
@@ -146,7 +147,7 @@ interface ShellOutput {
   running?: { taskId: string; outputPath: string };
   /** Denial or interruption, outside the command itself. */
   error?: string;
-  /** How to read exit 1 of grep/rg/find/diff/test/[/git diff/git grep. */
+  /** How to read exit 1 of grep/rg/ast-grep/find/diff/test/[/git diff/git grep. */
   note?: string;
   /** stdout, then notices, error and exit code. */
   output: string;

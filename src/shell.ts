@@ -2,7 +2,7 @@
 //  - each ${} value is single-quoted as one argument (arrays: one per item; {raw} unquoted)
 //  - stderr is merged into stdout
 //  - non-zero exit throws ShellError, except exit 1 from an "answer" command
-//    (grep, rg, find, diff, test, [, git diff, git grep) at the end of the line
+//    (grep, rg, ast-grep, find, diff, test, [, git diff, git grep) at the end of the line
 //  - a successful command keeps its whole output (spill file, up to 64 MiB)
 //  - a failing command's output can lose its middle
 //  - past its timeout a command moves to the background instead of dying,
@@ -170,6 +170,7 @@ const ANSWER_NOTES: Record<string, string> = {
   diff: "exit 1 from diff means the files differ",
   test: "exit 1 from test means the condition is false",
   "[": "exit 1 from [ means the condition is false",
+  "ast-grep": "exit 1 from ast-grep means no match",
   "git diff": "exit 1 from git diff means there are differences",
   "git grep": "exit 1 from git grep means no match",
 };

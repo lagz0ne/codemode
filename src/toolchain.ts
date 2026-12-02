@@ -1,4 +1,4 @@
-// Pinned command-line tools that scripts expect: rg, fd, jq.
+// Pinned command-line tools that scripts expect: rg, fd, jq, ast-grep.
 // Claude Code ships its own rg, so models write `rg` by habit; a host without
 // it fails with exit 127. codemode fetches pinned release binaries from the
 // projects' own GitHub releases, checks SHA-256, and puts them in
@@ -29,9 +29,13 @@ export type PlatformKey = "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-a
 const RG = "https://github.com/BurntSushi/ripgrep/releases/download/14.1.1";
 const FD = "https://github.com/sharkdp/fd/releases/download/v10.2.0";
 const JQ = "https://github.com/jqlang/jq/releases/download/jq-1.7.1";
+const SG = "https://registry.npmjs.org/@ast-grep";
 
 // Checksums: rg and jq match the projects' published .sha256 / sha256sum.txt;
 // fd publishes none, so its sums were computed from the release assets.
+// ast-grep comes from its official per-platform npm packages (the way its own
+// npm installer gets it); the sums were checked against npm's sha512 integrity.
+// Linux uses the glibc builds: the musl ones are not static.
 export const TOOLS: ToolSpec[] = [
   {
     name: "rg",
@@ -66,6 +70,17 @@ export const TOOLS: ToolSpec[] = [
       "darwin-arm64": { url: `${JQ}/jq-macos-arm64`, sha256: "0bbe619e663e0de2c550be2fe0d240d076799d6f8a652b70fa04aea8a8362e8a" },
     },
   },
+  {
+    name: "ast-grep",
+    version: "0.51.3",
+    homepage: "https://github.com/ast-grep/ast-grep",
+    assets: {
+      "linux-x64": { url: `${SG}/cli-linux-x64-gnu/-/cli-linux-x64-gnu-0.51.3.tgz`, sha256: "0a09b936b32c7fa2eef27f90c07dc404eac154f62e7772b126408ce0a4278b7b", member: "package/ast-grep" },
+      "linux-arm64": { url: `${SG}/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-0.51.3.tgz`, sha256: "e32c74873e27b9960c2d0800bbe719f4a8f67d5d5230db3e2ad30ecd6712cdf9", member: "package/ast-grep" },
+      "darwin-x64": { url: `${SG}/cli-darwin-x64/-/cli-darwin-x64-0.51.3.tgz`, sha256: "ef3723dd34941cb9ffa076f2b88aa89798d13cb3a10fe82c28fcbc25ad7515f2", member: "package/ast-grep" },
+      "darwin-arm64": { url: `${SG}/cli-darwin-arm64/-/cli-darwin-arm64-0.51.3.tgz`, sha256: "4b4d578ef3c6ee53b30813b92511a9ab033f50a011d4a715517c364299558fcf", member: "package/ast-grep" },
+    },
+  },
 ];
 
 /** Fallbacks to suggest when a tool is still missing. */
@@ -73,6 +88,7 @@ export const FALLBACK: Record<string, string> = {
   rg: "git grep -n PATTERN (in a git repo) or grep -rn PATTERN .; both keep the exit-1 no-match rule",
   fd: "git ls-files | grep PATTERN, or find . -name PATTERN",
   jq: "parse in the script instead: await $`...`.json()",
+  "ast-grep": "rg to find the code, then edit() with exact strings",
 };
 
 export function platformKey(): PlatformKey | null {
