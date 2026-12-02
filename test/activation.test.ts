@@ -34,4 +34,6 @@ test("CODEMODE overrides the Code Mode switch both ways", () => {
 test("plugin manifest wires the hook", async () => {
   const h = await Bun.file(join(import.meta.dir, "..", "hooks", "hooks.json")).json();
   expect(h.hooks.SessionStart[0].hooks[0].command).toContain("hooks/session-start.sh");
+  expect(h.hooks.PreToolUse[0].hooks[0].command).toContain("hooks/pre-tool-use.sh");
+  expect(new RegExp(`^(${h.hooks.PreToolUse[0].matcher})$`).test("Read")).toBe(true);
 });

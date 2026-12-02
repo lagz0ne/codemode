@@ -32,5 +32,5 @@ else
   cli="The codemode CLI is not on PATH: install it once as the codemode skill says; if that fails, tell the user."
 fi
 
-msg="Code Mode is switched on for this session ($src). If your tools include REPL, that is Claude Code's own Code Mode: use it, and do not use codemode. If you have no REPL tool, Claude Code refused its Code Mode here, so codemode stands in: load the codemode skill and do the work through codemode repl and codemode poll. $cli"
+msg="Code Mode is switched on for this session ($src). If your tools include REPL, that is Claude Code's own Code Mode: use it, and do not use codemode. If you have no REPL tool, Claude Code refused its Code Mode here, so codemode stands in: load the codemode skill and do the work through codemode repl and codemode poll; Bash (other than codemode), Read, Edit, Write, Grep, Glob and MCP tools are denied at the top level, as in Code Mode. $cli"
 printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$msg"
