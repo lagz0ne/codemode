@@ -1,9 +1,9 @@
-// Permission rules. Claude Code checks only the outer `codemode repl` call,
+// Permission rules. Claude Code checks only the outer `cm repl` call,
 // so the CLI applies its own deny rules to every action inside a script.
 //
 // Files read, first to last (all rules add up):
-//   ~/.config/codemode/rules.json
-//   <project>/.codemode/rules.json
+//   ~/.config/cm/rules.json
+//   <project>/.cm/rules.json
 //
 // {
 //   "shell": { "deny": ["regex", ...] },          // matched against the full command
@@ -49,8 +49,8 @@ export function globToRegExp(glob: string): RegExp {
 export function loadRules(cwd: string, extraFiles: string[] = []): Rules {
   const rules: Rules = { shell: [...BUILTIN_SHELL], write: [], read: [], tools: [] };
   const files = [
-    path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "codemode", "rules.json"),
-    path.join(cwd, ".codemode", "rules.json"),
+    path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "cm", "rules.json"),
+    path.join(cwd, ".cm", "rules.json"),
     ...extraFiles,
   ];
   for (const f of files) {

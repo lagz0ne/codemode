@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "codemode",
+      "name": "cm",
       "dependencies": {
         "acorn": "^8.12.0",
       },

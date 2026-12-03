@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { rewrite, RewriteError, SCRIPT_PARAMS } from "./rewrite.ts";
 import { cut, formatError, inspect, preview, renderResult, settleResult } from "./format.ts";
-import { ShellPromise, buildCommand, type BackgroundTask, type ShellHost, type ShellOwner } from "./shell.ts";
+import { ShellPromise, buildCommand, runShell, type BackgroundTask, type ShellHost, type ShellOwner } from "./shell.ts";
 import { makeFileApi } from "./files.ts";
 import { firstMatch, loadRules, type Rules } from "./rules.ts";
 import { renderDelivery, type Event } from "./events.ts";
@@ -15,6 +15,9 @@ import type { McpHub } from "./mcp.ts";
 export const DETACH_MS = 30_000;
 export const SCRIPT_MAX_MS = 600_000;
 const CONSOLE_RING = 2_000;
+/** Files the built-in Read shows to the model as pictures or pages. A CLI cannot attach them. */
+const VISUAL = /\.(png|jpe?g|gif|webp|bmp|pdf)$/i;
+const READ_LIMIT = 2_000;
 
 type State = "waiting" | "running" | "detached" | "settled";
 
@@ -22,6 +25,8 @@ interface Script {
   id: number;
   source: string;
   description?: string;
+  /** Where relative paths resolve: the caller's directory, else the project. */
+  cwd: string;
   timeoutMs: number;
   state: State;
   queuedAt: number;
@@ -75,6 +80,9 @@ export class Runtime {
   private consoleRing: string[] = [];
   private consoleDropped = 0;
   private current: Script | null = null;
+  /** The cwd/path globals last set by cm, so a user's own binding of those names is kept. */
+  private lastCwd?: unknown;
+  private lastPath?: unknown;
   lastActivity = Date.now();
 
   constructor(opts: RuntimeOptions) {
@@ -93,7 +101,7 @@ export class Runtime {
   // ---------- public API ----------
 
   /** Queue a script. Returns its eval id at once (the receipt). */
-  submit(source: string, opts: { description?: string; timeoutMs?: number } = {}): number {
+  submit(source: string, opts: { description?: string; timeoutMs?: number; cwd?: string } = {}): number {
     this.lastActivity = Date.now();
     const id = ++this.seq;
     let resolveSettled!: () => void;
@@ -102,6 +110,7 @@ export class Runtime {
       id,
       source,
       description: opts.description,
+      cwd: opts.cwd ?? this.cwd,
       timeoutMs: Math.min(opts.timeoutMs ?? SCRIPT_MAX_MS, SCRIPT_MAX_MS),
       state: "waiting",
       queuedAt: Date.now(),
@@ -360,9 +369,9 @@ export class Runtime {
 
   // ---------- globals ----------
 
-  private shellHost(): ShellHost {
+  private shellHost(cwd: string): ShellHost {
     return {
-      cwd: this.cwd,
+      cwd,
       outDir: this.outDir,
       check: (cmd) => firstMatch(this.rules.shell, cmd),
       nextId: () => `sh${++this.shellSeq}`,
@@ -386,7 +395,7 @@ export class Runtime {
   }
 
   private scriptBindings(s: Script): unknown[] {
-    const host = this.shellHost();
+    const host = this.shellHost(s.cwd);
     const owner: ShellOwner = {
       track: (k) => {
         s.kills.add(k);
@@ -402,7 +411,7 @@ export class Runtime {
       { escape: (x: string) => buildCommand(["", ""], [x]) },
     );
     const files = makeFileApi({
-      cwd: this.cwd,
+      cwd: s.cwd,
       checkWrite: (a) => firstMatch(this.rules.write, a),
       checkRead: (a) => firstMatch(this.rules.read, a),
     });
@@ -430,7 +439,8 @@ export class Runtime {
     };
     const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
     const log = (...a: unknown[]) => this.logTo(s, a);
-    const tools = this.toolsProxy();
+    const stand = this.standIns(s, host, owner, files, guard);
+    const tools = this.toolsProxy(stand);
     const searchTools = (q: string, max?: number) => this.searchTools(q, max);
     const describeTool = (n: string) => this.describeTool(n);
     const byName: Record<(typeof SCRIPT_PARAMS)[number], unknown> = {
@@ -447,7 +457,9 @@ export class Runtime {
       tools,
       searchTools,
       describeTool,
+      ...stand,
     };
+    this.setCwdGlobals(s.cwd);
     // Also expose this script's bindings as globals, for code that reads them
     // through `self.` or `globalThis.`. The newest script wins.
     const g = this.ctx as any;
@@ -492,8 +504,7 @@ export class Runtime {
         exitCode: t.exitCode ?? null,
         kill: () => this.killTask(t.taskId),
       }));
-    g.cwd = this.cwd;
-    g.path = { join: path.join, resolve: (...p: string[]) => path.resolve(this.cwd, ...p), dirname: path.dirname, basename: path.basename, extname: path.extname, relative: (a: string, b: string) => path.relative(a, b) };
+    this.setCwdGlobals(this.cwd);
     // Plain web utilities. No process, require, Bun, fetch.
     Object.assign(g, {
       atob,
@@ -509,12 +520,76 @@ export class Runtime {
     });
   }
 
+  /**
+   * `cwd` and `path` follow the newest script's directory. A script that bound
+   * either name itself keeps its value: only a value cm set is replaced.
+   */
+  private setCwdGlobals(cwd: string) {
+    const g = this.ctx as any;
+    const p = { join: path.join, resolve: (...a: string[]) => path.resolve(cwd, ...a), dirname: path.dirname, basename: path.basename, extname: path.extname, relative: (a: string, b: string) => path.relative(a, b) };
+    if (g.cwd === undefined || g.cwd === this.lastCwd) g.cwd = cwd;
+    if (g.path === undefined || g.path === this.lastPath) g.path = p;
+    this.lastCwd = cwd;
+    this.lastPath = p;
+  }
+
   // ---------- tools ----------
 
-  private toolsProxy() {
+  /**
+   * Read, Bash, Edit and Write as the built-in REPL gives them (bare and as tools.X),
+   * built on cm's own $, file, edit and write. Like the built-ins they
+   * resolve {error} on failure instead of throwing.
+   */
+  private standIns(s: Script, host: ShellHost, owner: ShellOwner, files: ReturnType<typeof makeFileApi>, guard: <F extends (...a: any[]) => any>(f: F) => F) {
+    const err = (e: any) => ({ error: String(e?.message ?? e) });
+    const Read = async (input: { file_path?: string; offset?: number; limit?: number; pages?: string } = {}) => {
+      const p = input?.file_path;
+      if (typeof p !== "string" || !p) return { error: "Read needs file_path" };
+      const abs = path.resolve(s.cwd, p);
+      if (VISUAL.test(abs)) {
+        const why = `cm cannot show ${abs} to you: a CLI returns text only. Call the Read tool directly for this file (cm lets Read through for image and PDF files).`;
+        if (!s.stderr.includes(why)) s.stderr.push(why);
+        return { error: why };
+      }
+      try {
+        if (!fs.existsSync(abs)) return { error: `File does not exist: ${abs}` };
+        if (fs.statSync(abs).isDirectory()) return { error: `${abs} is a directory; list it with $\`ls\`` };
+        // Like the built-in Read: numbered lines, no empty line after a final newline.
+        const lines = await files.file(abs).lines();
+        const start = Math.max(1, Number(input.offset) || 1);
+        const limit = Math.max(0, Number(input.limit) || READ_LIMIT);
+        return lines
+          .slice(start - 1, start - 1 + limit)
+          .map((x, i) => `${String(start + i).padStart(6)}\t${x}`)
+          .join("\n");
+      } catch (e) {
+        return err(e);
+      }
+    };
+    const Bash = guard(async (input: { command?: string; timeout?: number; run_in_background?: boolean; description?: string } = {}) => {
+      const cmd = input?.command;
+      if (typeof cmd !== "string" || !cmd.trim()) return { error: "Bash needs command" };
+      return runShell(host, owner, cmd, { throws: false, quiet: false, timeout: input.timeout, background: !!input.run_in_background });
+    });
+    const Edit = guard(async (input: { file_path?: string; old_string?: string; new_string?: string; replace_all?: boolean } = {}) => {
+      const r = await files.edit(String(input?.file_path ?? ""), input?.old_string as string, input?.new_string as string, { all: !!input?.replace_all, soft: true });
+      return r.ok ? r : { error: r.error };
+    });
+    const Write = guard(async (input: { file_path?: string; content?: string } = {}) => {
+      if (typeof input?.file_path !== "string" || typeof input?.content !== "string") return { error: "Write needs file_path and content" };
+      try {
+        return { ok: true, bytes: await files.write(input.file_path, input.content) };
+      } catch (e) {
+        return err(e);
+      }
+    });
+    return { Read, Bash, Edit, Write };
+  }
+
+  private toolsProxy(stand: Record<string, (input?: any) => Promise<unknown>>) {
     const mcp = this.mcp;
     const builtinMsg = (name: string) => ({
-      error: `${name} is a Claude Code built-in tool; it is not reachable from codemode. Use $ for shell, file() to read, edit()/write() to change files.`,
+      error: `${name} is a Claude Code built-in tool; it is not reachable from cm. Read, Bash, Edit and Write have stand-ins; use $ for shell, file() to read, edit()/write() to change files, and your normal tools for the rest.`,
     });
     const target = {
       list: async () => (mcp ? (await mcp.allTools()).map((t) => t.name) : []),
@@ -524,6 +599,7 @@ export class Runtime {
         if (typeof name !== "string") return undefined;
         if (name in t) return t[name];
         if (name === "then") return undefined; // not a thenable
+        if (Object.hasOwn(stand, name)) return stand[name];
         if (name.startsWith("mcp__")) {
           return async (input: unknown = {}) => {
             if (!mcp) throw new Error(`no MCP servers are configured (looked for .mcp.json and ~/.claude.json)`);

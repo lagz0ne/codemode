@@ -1,15 +1,15 @@
 {
-  "name": "codemode",
+  "name": "cm",
   "version": "0.1.0",
-  "description": "Code Mode for Claude Code: one persistent JavaScript VM behind two commands, repl and poll.",
+  "description": "A Code Mode style REPL for coding agents: one persistent JavaScript VM behind two commands, repl and poll.",
   "license": "MIT",
   "type": "module",
-  "bin": { "codemode": "src/cli.ts" },
-  "files": ["src", "skill", "README.md", "LICENSE"],
+  "bin": { "cm": "src/cli.ts" },
+  "files": ["src", "skills", "hooks", ".claude-plugin", "README.md", "LICENSE"],
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "build": "bun build src/cli.ts --compile --outfile dist/codemode"
+    "build": "bun build src/cli.ts --compile --outfile dist/cm"
   },
   "engines": { "bun": ">=1.1" },
   "dependencies": { "acorn": "^8.12.0" },

@@ -6,7 +6,7 @@
 //   ~/.claude.json            mcpServers           (user scope)
 //   ~/.claude.json            projects[cwd].mcpServers (local scope)
 //   <cwd>/.mcp.json           mcpServers           (project scope)
-//   <cwd>/.codemode/mcp.json  mcpServers           (codemode only)
+//   <cwd>/.cm/mcp.json  mcpServers           (cm only)
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -56,7 +56,7 @@ export function loadMcpConfig(cwd: string): Record<string, ServerConfig> {
   Object.assign(out, home?.mcpServers ?? {});
   Object.assign(out, home?.projects?.[cwd]?.mcpServers ?? {});
   Object.assign(out, read(path.join(cwd, ".mcp.json"))?.mcpServers ?? {});
-  Object.assign(out, read(path.join(cwd, ".codemode", "mcp.json"))?.mcpServers ?? {});
+  Object.assign(out, read(path.join(cwd, ".cm", "mcp.json"))?.mcpServers ?? {});
   return expandDeep(out);
 }
 
@@ -261,7 +261,7 @@ export class McpHub {
         await conn.request("initialize", {
           protocolVersion: "2025-06-18",
           capabilities: { roots: {} },
-          clientInfo: { name: "codemode", version: "0.1.0" },
+          clientInfo: { name: "cm", version: "0.1.0" },
         });
         conn.notify("notifications/initialized");
         const tools: ToolInfo[] = [];
@@ -351,7 +351,7 @@ export class McpHub {
     try {
       const f = await this.find(name);
       if (!f) return { error: `no MCP tool named ${name}` };
-      return { name, description: f.info.description, input: schemaToTs(f.info.inputSchema) };
+      return { name, description: f.info.description, input: schemaToTs(f.info.inputSchema), inputSchema: f.info.inputSchema };
     } catch (e: any) {
       return { error: e.message };
     }

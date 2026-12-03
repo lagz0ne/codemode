@@ -1,25 +1,25 @@
-# codemode
+# cm
 
-Code Mode for Claude Code. The model writes **one JavaScript program** for a whole plan (searches, reads, edits, tests, MCP calls) and sends it to a **persistent REPL**. It gets back one trimmed result. Two commands do it all:
+A Code Mode style REPL for coding agents. The model writes **one JavaScript program** for a whole plan (searches, reads, edits, tests, MCP calls) and sends it to a **persistent REPL**. It gets back one trimmed result. Two commands do it all:
 
 | Design tool | CLI command | What it does |
 |---|---|---|
-| `REPL` | `codemode repl` | Run a script. Prints a receipt `(dispatched #N)`, then waits until the script ends or detaches (~30 s) and prints its events. |
-| `Poll` | `codemode poll` | Wait for events that arrive later: results of detached scripts, late output, finished background commands. |
+| `REPL` | `cm repl` | Run a script. Prints a receipt `(dispatched #N)`, then waits until the script ends or detaches (~30 s) and prints its events. |
+| `Poll` | `cm poll` | Wait for events that arrive later: results of detached scripts, late output, finished background commands. |
 
 The deliverable has two parts:
 
 - **The CLI** (`src/`): a daemon per project that owns one sealed JS VM, plus the commands above.
-- **The skill** (`skills/codemode/SKILL.md`): teaches Claude when and how to use the CLI. It is the "tool description" of the design, with the full `Declarations` block.
+- **The skill** (`skills/cm/SKILL.md`): teaches Claude when and how to use the CLI. It is the "tool description" of the design, with the full `Declarations` block.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
   subgraph CC[Claude Code]
-    M[Model + codemode skill] -->|Bash: codemode repl / poll| CLI
+    M[Model + cm skill] -->|Bash: cm repl / poll| CLI
   end
-  subgraph D[codemode daemon - one per project]
+  subgraph D[cm daemon - one per project]
     CLI[CLI client] -->|HTTP over unix socket| R[Router]
     R --> Q[Scheduler<br/>in order, 30 s detach, 600 s cap]
     Q --> RW[AST rewrite<br/>hoist declarations, last expression = result]
@@ -44,26 +44,42 @@ Needs [Bun](https://bun.sh) 1.1 or later.
 
 ```bash
 # CLI: a release binary (Linux/macOS, x64/arm64; no Bun needed)
-gh release download --repo lagz0ne/codemode --pattern "codemode-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/').tar.gz" -O - | tar -xz
-install codemode-* ~/.local/bin/codemode   # or any directory on PATH
+gh release download --repo lagz0ne/codemode --pattern "cm-$(uname -s | tr A-Z a-z)-$(uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/').tar.gz" -O - | tar -xz
+install cm-* ~/.local/bin/cm   # or any directory on PATH
 # or from source with Bun
 bun install -g github:lagz0ne/codemode
 # or a single binary
-git clone https://github.com/lagz0ne/codemode && cd codemode && bun install && bun run build   # dist/codemode
+git clone https://github.com/lagz0ne/codemode && cd codemode && bun install && bun run build   # dist/cm
 
 # Skill: pick one
-codemode install-skill --project  # ./.claude/skills/codemode/SKILL.md  (recommended: only this project)
-codemode install-skill            # ~/.claude/skills/codemode/SKILL.md   (every session on this machine)
-# or as a Claude Code plugin
+cm install-skill --project  # ./.claude/skills/cm/SKILL.md  (/cm in this project)
+cm install-skill            # ~/.claude/skills/cm/SKILL.md   (/cm in every project)
+# or as a Claude Code plugin (the skill as /cm:cm, plus the CM=1 hooks)
 #   /plugin marketplace add lagz0ne/codemode
-#   /plugin install codemode@codemode
+#   /plugin install cm@cm
 ```
 
-Install scope: a user-scope skill shows in every Claude Code session. The skill tells the model to stay out of sessions that already have the built-in Code Mode (`REPL` tool), but `--project` keeps it to the projects that want it.
+## Activation: manual
+
+cm does nothing until you turn it on. An installed cm changes no session that did not ask for it, and it does not follow Claude Code's own Code Mode switch.
+
+| How you turn it on | What happens |
+|---|---|
+| nothing | Nothing. The hooks exit at once. The skill has `disable-model-invocation: true`, so its description is not in the model's context. |
+| `/cm` in a session (`/cm:cm` when installed as a plugin) | The instructions load for this session. No tool is denied. |
+| `CM=1` for a run or a project (needs the plugin) | A note at session start tells the model to run `cm intro` and to work through `cm repl`. A `PreToolUse` hook denies Bash (other than `cm`), Read, Edit, Write, Grep, Glob and MCP tools at the top level. Read of an image or a PDF stays allowed. |
+
+Set `CM=1` in the shell (`CM=1 claude`), or in the `env` block of a project's `.claude/settings.json`.
+
+Why the hard half: in a headless trial, Sonnet ignored a note alone and used Grep and Read. With the deny hook it worked through the REPL.
+
+If a `CM=1` session has Claude Code's built-in `REPL` tool, the model uses that, and the hook stands down after the first `REPL` or `Poll` call.
+
+**Other agents.** `cm intro` prints the same instructions (the skill text and the declarations). Put them in the agent's instruction file, or tell the agent to run `cm intro` first. The agent needs only a shell tool.
 
 ## Bundled tools: rg, fd, jq, ast-grep
 
-Models trained on Claude Code expect `rg` (Claude Code ships its own), but `$` runs the system shell. So codemode keeps pinned copies of the tools scripts reach for most:
+Models trained on Claude Code expect `rg` (Claude Code ships its own), but `$` runs the system shell. So cm keeps pinned copies of the tools scripts reach for most:
 
 | Tool | Version | Source |
 |---|---|---|
@@ -73,15 +89,15 @@ Models trained on Claude Code expect `rg` (Claude Code ships its own), but `$` r
 | `ast-grep` | 0.51.3 | official `@ast-grep/cli-<platform>` npm packages (as its own installer uses) |
 
 - Builds for Linux and macOS, x64 and arm64. Each download is checked against a pinned SHA-256 (rg and jq: the projects' published sums; ast-grep: cross-checked with npm's sha512 integrity). Linux ast-grep is the glibc build.
-- They go to `~/.codemode/bin`, which is **appended** to `PATH` for `$`: a system copy wins.
+- They go to `~/.cm/bin`, which is **appended** to `PATH` for `$`: a system copy wins.
 - The daemon fetches missing ones in the background when it starts. A command that names a tool still downloading waits for it (at most 30 s).
-- `codemode tools` shows the state; `codemode tools install [NAME…]` installs now; `CODEMODE_NO_DOWNLOAD=1` turns downloads off.
+- `cm tools` shows the state; `cm tools install [NAME…]` installs now; `CM_NO_DOWNLOAD=1` turns downloads off.
 - If a tool is still missing, a `command not found` error carries a `note` with a fallback (`git grep -n` for `rg`).
 
 ## Use
 
 ```bash
-codemode repl -d "Find and bump the retry limit" <<'JS'
+cm repl -d "Find and bump the retry limit" <<'JS'
 const [defs, uses] = await Promise.all([
   $`rg -l "function retryPolicy" src`.lines(),
   $`rg -lF "retryPolicy(" src test`.lines(),
@@ -106,13 +122,13 @@ test:
 </event>
 ```
 
-Other commands: `codemode status`, `codemode abort N`, `codemode kill TASK`, `codemode stop`, `codemode api` (prints the TypeScript declarations), `codemode tools`.
+Other commands: `cm status`, `cm abort N`, `cm kill TASK`, `cm stop`, `cm api` (prints the TypeScript declarations), `cm tools`.
 
-One daemon serves one project: the git top level of the current directory (or `CODEMODE_SESSION` for a separate VM). State lives until the daemon stops (idle 6 h by default, or `codemode stop`). After a restart, the first output says the state was reset.
+One daemon serves one project: the git top level of the current directory (or `CM_SESSION` for a separate VM). State lives until the daemon stops (idle 6 h by default, or `cm stop`). After a restart, the first output says the state was reset.
 
 ## Permission rules
 
-Claude Code checks only the outer `codemode repl` call. Inside a script, codemode applies its own deny rules. Files (all add up): `~/.config/codemode/rules.json`, `<project>/.codemode/rules.json`.
+Claude Code checks only the outer `cm repl` call. Inside a script, cm applies its own deny rules. Files (all add up): `~/.config/cm/rules.json`, `<project>/.cm/rules.json`.
 
 ```json
 {
@@ -127,7 +143,7 @@ Claude Code checks only the outer `codemode repl` call. Inside a script, codemod
 
 ## MCP tools
 
-codemode reads the same MCP config as Claude Code (`~/.claude.json` user and local scope, `<project>/.mcp.json`) plus `<project>/.codemode/mcp.json`. Servers start on first use. Transports: stdio and Streamable HTTP (no OAuth). Schemas are not preloaded: `searchTools("words")` returns inputs as TypeScript types, `describeTool(name)` the full text. MCP tools throw on error; Claude Code built-ins (`tools.Read`, …) resolve `{error}` because a CLI cannot reach them.
+cm reads the same MCP config as Claude Code (`~/.claude.json` user and local scope, `<project>/.mcp.json`) plus `<project>/.cm/mcp.json`. Servers start on first use. Transports: stdio and Streamable HTTP (no OAuth). Schemas are not preloaded: `searchTools("words")` returns inputs as TypeScript types, `describeTool(name)` the full text. `describeTool` also returns the raw `inputSchema`. MCP tools throw on error. `Read`, `Bash`, `Edit` and `Write` have stand-ins (bare and `tools.X`) built on `file`, `$`, `edit` and `write`, so scripts written for the built-in REPL run; other Claude Code built-ins (`tools.Agent`, …) resolve `{error}` because a CLI cannot reach them.
 
 ## Design coverage
 
@@ -146,15 +162,16 @@ Built from the "Code Mode: two tools, one JavaScript VM" design. Acceptance test
 | 10 | Forged event text is escaped and has no nonce | ✅ |
 | 11 | Timers stop when their script ends | ✅ |
 | 12 | Poll returns before the prompt cache expires | ✅ capped at 270 s (`test/cli.test.ts`) |
-| 13 | Permission-asking mode returns output directly | ⚠️ `codemode repl --sync`; the CLI cannot see Claude Code's mode, so the skill tells the model when to use it |
+| 13 | Permission-asking mode returns output directly | ⚠️ `cm repl --sync`; the CLI cannot see Claude Code's mode, so the skill tells the model when to use it |
 | 14 | `searchTools` gives TS types; `describeTool` gives the full text | ✅ `test/mcp.test.ts` |
 
 Differences from the design, and why:
 
-- **Not a harness.** Claude Code keeps its own tools; the skill steers the model to `codemode repl`. The VM core (`src/runtime.ts`) has no CLI or socket code, so a standalone harness with its own model loop can reuse it later.
-- **Auto-Poll** is done by `codemode repl` itself: it waits until the script ends or detaches, then prints what is ready.
+- **Not a harness.** Claude Code keeps its own tools; the skill steers the model to `cm repl`. The VM core (`src/runtime.ts`) has no CLI or socket code, so a standalone harness with its own model loop can reuse it later.
+- **Auto-Poll** is done by `cm repl` itself: it waits until the script ends or detaches, then prints what is ready.
 - **Permission gate** is a deny-rule file, because commands inside a script do not pass through Claude Code's per-command prompts. There is no interactive prompt, so "pause the 600 s clock" does not apply.
-- **Built-in tools** (`tools.Read`, `tools.Agent`) and image attachments are not reachable from a CLI.
+- **Built-in tools** (`tools.Agent`, `tools.Skill`, web tools) and image attachments are not reachable from a CLI. `Read` of an image or PDF resolves `{error}` and says to call the Read tool directly; the plugin's PreToolUse hook lets that Read through.
+- **Working directory.** One VM per git repository, but each script runs in the directory its `cm repl` call ran in.
 - **Sandbox**: `node:vm` is not a security boundary (the design says so too). Every real capability goes through the host and its rules; the VM only hides `process`, `require`, `Bun` and `fetch`.
 - **Script timeout** is a wall-clock cap (default and maximum 600 s), not "own running time minus awaited tool calls".
 
@@ -164,7 +181,7 @@ Differences from the design, and why:
 bun install
 bun test          # 38 tests
 bun run typecheck
-bun run build     # dist/codemode
+bun run build     # dist/cm
 ```
 
 Release: bump `version` in `package.json`, merge, then push a tag `vX.Y.Z`. The `release` workflow tests, checks the tag against `package.json`, builds the four binaries, and publishes them with `SHA256SUMS` and `SKILL.md`.

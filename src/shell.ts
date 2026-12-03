@@ -55,6 +55,8 @@ export interface ShellOptions {
   timeout?: number;
   cwd?: string;
   env?: Record<string, string>;
+  /** Start in the background at once (the Bash stand-in's run_in_background). */
+  background?: boolean;
 }
 
 export class ShellOutput {
@@ -259,7 +261,7 @@ export async function runShell(
   if (/(^|[\s;|&])(nohup|setsid|disown)(\s|$)|[^&]&\s*$/.test(command)) {
     out.stderr += "warning: nohup/setsid/disown/trailing & start processes the user cannot see or stop. Use .timeout(ms) to move a long command to the background.\n";
   }
-  const timeout = Math.min(opts.timeout ?? DEFAULT_TIMEOUT, MAX_TIMEOUT);
+  const timeout = opts.background ? 0 : Math.min(opts.timeout ?? DEFAULT_TIMEOUT, MAX_TIMEOUT);
   const id = host.nextId();
   fs.mkdirSync(host.outDir, { recursive: true });
   const file = path.join(host.outDir, `${id}.out`);
@@ -319,7 +321,7 @@ export async function runShell(
   untrack();
 
   if (first === "timeout") {
-    if (/^\s*sleep\b/.test(command)) {
+    if (!opts.background && /^\s*sleep\b/.test(command)) {
       killTree("SIGKILL");
       await exited;
       fs.closeSync(fd);
@@ -352,7 +354,9 @@ export async function runShell(
     out.truncated = true;
     out.file = file;
     out.running = { taskId: id, outputPath: file };
-    out.stderr += `still running after ${timeout} ms; moved to the background as ${id}. Read ${file} later instead of running it again.\n`;
+    out.stderr += opts.background
+      ? `started in the background as ${id}; output streams to ${file}. A task-done event arrives when it ends.\n`
+      : `still running after ${timeout} ms; moved to the background as ${id}. Read ${file} later instead of running it again.\n`;
     return out;
   }
 

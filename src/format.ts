@@ -4,7 +4,7 @@
 
 export const PART_LIMIT = 30_000;
 
-export const INSPECT = Symbol.for("codemode.inspect");
+export const INSPECT = Symbol.for("cm.inspect");
 
 const tag = (v: unknown) => Object.prototype.toString.call(v).slice(8, -1);
 
