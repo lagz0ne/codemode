@@ -1,13 +1,11 @@
 ---
 name: codemode
-description: Use only when Code Mode is switched on for this session (a session-start note says so) and you have no built-in REPL tool, because Claude Code refused its own Code Mode here. Then send whole plans (searches, reads, edits, tests, MCP calls) as one JavaScript script to a persistent REPL through the codemode CLI, instead of many single tool calls - for multi-step code work, fan-out searches, long builds or dev servers.
+description: Code Mode through the codemode CLI. Send a whole plan (searches, reads, edits, tests, MCP calls) as one JavaScript script to a persistent REPL, instead of many single tool calls. Use when Code Mode is on and you have no built-in REPL tool.
 ---
 
 # Code Mode
 
-**If you already have a `REPL` tool (Claude Code's built-in Code Mode), do not use codemode.** Use your own REPL. Two VMs give two sets of rules and no gain.
-
-**codemode turns on with Claude Code's Code Mode switch.** It is on when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` is on, or when `CODEMODE=1`; `CODEMODE=0` turns it off. The plugin's session-start note says when it is on. If there is no such note, do not use codemode unless the user asks for it.
+**If you have a built-in `REPL` tool, use it and not codemode.** Use codemode when a session-start note says Code Mode is on, or when the user asks for it.
 
 In Code Mode you do not call Bash, Read, Edit, Grep or MCP tools one by one. You write one JavaScript program, send it to a persistent REPL, and get back one result. Everything else runs inside that program.
 
