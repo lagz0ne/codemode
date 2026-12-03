@@ -23,13 +23,13 @@ jobs:
         run: |
           mkdir -p out
           for t in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
-            bun build src/cli.ts --compile --minify --target=bun-$t --outfile out/codemode-$t
-            tar -czf out/codemode-$t.tar.gz -C out codemode-$t
-            rm out/codemode-$t
+            bun build src/cli.ts --compile --minify --target=bun-$t --outfile out/cm-$t
+            tar -czf out/cm-$t.tar.gz -C out cm-$t
+            rm out/cm-$t
           done
-          cp skills/codemode/SKILL.md out/SKILL.md
+          cp skills/cm/SKILL.md out/SKILL.md
           (cd out && sha256sum * > SHA256SUMS)
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "codemode $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "cm $GITHUB_REF_NAME" --generate-notes

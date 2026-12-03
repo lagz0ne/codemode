@@ -1,14 +1,11 @@
 #!/usr/bin/env bash
-# codemode activation follows Claude Code's own Code Mode switch.
+# cm is manual: this hook does nothing unless CM is 1/true/on/yes.
+# It does not follow Claude Code's own Code Mode switch, so an installed cm
+# changes no session that did not ask for it.
 #
-# On:  CODEMODE is 1/true/on/yes, or CODEMODE is unset and
-#      CLAUDE_CODE_EXPERIMENTAL_CODE_MODE is 1/true/on/yes.
-# Off: anything else (CODEMODE=0 turns it off even when the Code Mode switch is on).
-#
-# When on, the session gets one note: a session with the built-in REPL tool uses it;
-# a session without it (Claude Code refused its Code Mode) uses codemode instead.
-# Claude Code refuses its Code Mode, for example, in claude -p when the switch is not
-# in --settings, with a tool list that leaves REPL out, or with a provider it does not cover.
+# With CM on, the session gets one note: a session with a built-in REPL tool
+# (Claude Code's own Code Mode) uses that tool; any other session reads cm intro
+# and works through cm repl. hooks/pre-tool-use.sh is the hard half.
 cat > /dev/null
 
 truthy() {
@@ -17,20 +14,13 @@ truthy() {
     *) return 1 ;;
   esac
 }
+truthy "${CM:-}" || exit 0
 
-if [ -n "${CODEMODE+x}" ]; then
-  truthy "$CODEMODE" || exit 0
-  src="CODEMODE"
+if command -v cm > /dev/null 2>&1; then
+  cli="The cm CLI is installed."
 else
-  truthy "${CLAUDE_CODE_EXPERIMENTAL_CODE_MODE:-}" || exit 0
-  src="CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"
+  cli="The cm CLI is not on PATH: stop and tell the user (install: bun install -g github:lagz0ne/codemode)."
 fi
 
-if command -v codemode > /dev/null 2>&1; then
-  cli="The codemode CLI is installed."
-else
-  cli="The codemode CLI is not on PATH: install it once as the codemode skill says; if that fails, tell the user."
-fi
-
-msg="Code Mode is switched on for this session ($src). If your tools include REPL, that is Claude Code's own Code Mode: use it, and do not use codemode. If you have no REPL tool, Claude Code refused its Code Mode here, so codemode stands in: load the codemode skill and do the work through codemode repl and codemode poll; Bash (other than codemode), Read, Edit, Write, Grep, Glob and MCP tools are denied at the top level, as in Code Mode. $cli"
+msg="cm is switched on for this session (CM). If your tools include REPL (Claude Code's own Code Mode), use it, and do not use cm. If you have no REPL tool: first run cm intro once with Bash and read all of it, then do the work through cm repl and cm poll; Bash (other than cm), Read, Edit, Write, Grep, Glob and MCP tools are denied at the top level. $cli"
 printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$msg"

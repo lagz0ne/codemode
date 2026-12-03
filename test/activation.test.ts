@@ -11,24 +11,30 @@ function run(env: Record<string, string>) {
   return { code: r.exitCode, out: r.stdout.toString().trim() };
 }
 
-test("switch off: no note", () => {
+test("manual: no note without CM, also when Claude Code's Code Mode switch is on", () => {
   expect(run({})).toEqual({ code: 0, out: "" });
-  expect(run({ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "0" })).toEqual({ code: 0, out: "" });
+  expect(run({ CM: "0" })).toEqual({ code: 0, out: "" });
+  expect(run({ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" })).toEqual({ code: 0, out: "" });
+  expect(run({ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1", CM: "0" })).toEqual({ code: 0, out: "" });
 });
 
-test("Code Mode switch on: one note, valid hook JSON", () => {
-  const { code, out } = run({ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" });
-  expect(code).toBe(0);
-  const j = JSON.parse(out);
-  expect(j.hookSpecificOutput.hookEventName).toBe("SessionStart");
-  expect(j.hookSpecificOutput.additionalContext).toContain("(CLAUDE_CODE_EXPERIMENTAL_CODE_MODE)");
-  expect(j.hookSpecificOutput.additionalContext).toContain("If your tools include REPL");
+test("CM on: one note, valid hook JSON, points at cm intro", () => {
+  for (const v of ["1", "on", "TRUE"]) {
+    const { code, out } = run({ CM: v });
+    expect(code).toBe(0);
+    const j = JSON.parse(out);
+    expect(j.hookSpecificOutput.hookEventName).toBe("SessionStart");
+    expect(j.hookSpecificOutput.additionalContext).toContain("(CM)");
+    expect(j.hookSpecificOutput.additionalContext).toContain("If your tools include REPL");
+    expect(j.hookSpecificOutput.additionalContext).toContain("run cm intro once");
+  }
 });
 
-test("CODEMODE overrides the Code Mode switch both ways", () => {
-  expect(run({ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1", CODEMODE: "0" }).out).toBe("");
-  const on = JSON.parse(run({ CODEMODE: "on" }).out);
-  expect(on.hookSpecificOutput.additionalContext).toContain("(CODEMODE)");
+test("the skill is manual: the model cannot start it", async () => {
+  const md = await Bun.file(join(import.meta.dir, "..", "skills", "cm", "SKILL.md")).text();
+  const fm = md.match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? "";
+  expect(fm).toContain("name: cm");
+  expect(fm).toContain("disable-model-invocation: true");
 });
 
 test("plugin manifest wires the hook", async () => {

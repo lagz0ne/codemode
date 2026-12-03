@@ -80,7 +80,7 @@ export class Runtime {
   private consoleRing: string[] = [];
   private consoleDropped = 0;
   private current: Script | null = null;
-  /** The cwd/path globals last set by codemode, so a user's own binding of those names is kept. */
+  /** The cwd/path globals last set by cm, so a user's own binding of those names is kept. */
   private lastCwd?: unknown;
   private lastPath?: unknown;
   lastActivity = Date.now();
@@ -522,7 +522,7 @@ export class Runtime {
 
   /**
    * `cwd` and `path` follow the newest script's directory. A script that bound
-   * either name itself keeps its value: only a value codemode set is replaced.
+   * either name itself keeps its value: only a value cm set is replaced.
    */
   private setCwdGlobals(cwd: string) {
     const g = this.ctx as any;
@@ -537,7 +537,7 @@ export class Runtime {
 
   /**
    * Read, Bash, Edit and Write as the built-in REPL gives them (bare and as tools.X),
-   * built on codemode's own $, file, edit and write. Like the built-ins they
+   * built on cm's own $, file, edit and write. Like the built-ins they
    * resolve {error} on failure instead of throwing.
    */
   private standIns(s: Script, host: ShellHost, owner: ShellOwner, files: ReturnType<typeof makeFileApi>, guard: <F extends (...a: any[]) => any>(f: F) => F) {
@@ -547,7 +547,7 @@ export class Runtime {
       if (typeof p !== "string" || !p) return { error: "Read needs file_path" };
       const abs = path.resolve(s.cwd, p);
       if (VISUAL.test(abs)) {
-        const why = `codemode cannot show ${abs} to you: a CLI returns text only. Call the Read tool directly for this file (codemode lets Read through for image and PDF files).`;
+        const why = `cm cannot show ${abs} to you: a CLI returns text only. Call the Read tool directly for this file (cm lets Read through for image and PDF files).`;
         if (!s.stderr.includes(why)) s.stderr.push(why);
         return { error: why };
       }
@@ -589,7 +589,7 @@ export class Runtime {
   private toolsProxy(stand: Record<string, (input?: any) => Promise<unknown>>) {
     const mcp = this.mcp;
     const builtinMsg = (name: string) => ({
-      error: `${name} is a Claude Code built-in tool; it is not reachable from codemode. Read, Bash, Edit and Write have stand-ins; use $ for shell, file() to read, edit()/write() to change files, and your normal tools for the rest.`,
+      error: `${name} is a Claude Code built-in tool; it is not reachable from cm. Read, Bash, Edit and Write have stand-ins; use $ for shell, file() to read, edit()/write() to change files, and your normal tools for the rest.`,
     });
     const target = {
       list: async () => (mcp ? (await mcp.allTools()).map((t) => t.name) : []),

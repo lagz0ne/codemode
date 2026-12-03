@@ -1,11 +1,11 @@
 {
-  "name": "codemode",
+  "name": "cm",
   "owner": { "name": "lagz0ne" },
   "plugins": [
     {
-      "name": "codemode",
+      "name": "cm",
       "source": "./",
-      "description": "Code Mode skill: one persistent JavaScript VM behind codemode repl and codemode poll."
+      "description": "cm: one persistent JavaScript VM behind cm repl and cm poll. Off until you run /cm:cm or set CM=1."
     }
   ]
 }

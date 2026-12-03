@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// codemode CLI. The two commands the model uses are `repl` and `poll`;
+// cm CLI. The two commands the model uses are `repl` and `poll`;
 // the rest are for people and for scripts.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -9,46 +9,51 @@ import { sessionPaths, type SessionPaths } from "./session.ts";
 import { runDaemon, POLL_DEFAULT_MS, type ReplRequest } from "./daemon.ts";
 import { FALLBACK, TOOLS, binDir, ensureTools, toolStatus } from "./toolchain.ts";
 // Embedded so a compiled binary can install the skill without the repo.
-import SKILL_MD from "../skills/codemode/SKILL.md" with { type: "text" };
+import SKILL_MD from "../skills/cm/SKILL.md" with { type: "text" };
 
 const VERSION = "0.1.0";
 
-const HELP = `codemode ${VERSION}: one persistent JavaScript VM behind two commands.
+const HELP = `cm ${VERSION}: one persistent JavaScript VM behind two commands.
 
 Model-facing:
-  codemode repl [-d DESC] [--timeout MS] [--sync | --no-wait] [-e CODE | FILE]
+  cm repl [-d DESC] [--timeout MS] [--sync | --no-wait] [-e CODE | FILE]
       Run a script (from -e, FILE, or stdin). Prints the receipt "(dispatched #N)",
       then waits until the script ends or detaches (~30 s) and prints its events.
       Sending it again would run it twice.
-  codemode poll [--max MS]
+  cm poll [--max MS]
       Wait for events (results, late output, finished background tasks).
       Default wait ${POLL_DEFAULT_MS / 1000} s, max 270 s.
 
-People and scripts:
-  codemode status               scripts and background tasks still running
-  codemode abort N              stop script #N and its shell commands
-  codemode kill TASK            stop a background task (e.g. sh3)
-  codemode stop                 stop this project's daemon (VM state is lost)
-  codemode api                  print the globals as TypeScript declarations
-  codemode tools [install [NAME...]]
-                                show or install the pinned rg, fd, jq, ast-grep
-                                (the daemon also fetches missing ones itself)
-  codemode install-skill [--project]
-                                copy the skill to ~/.claude/skills/codemode
-                                (or ./.claude/skills/codemode with --project)
-  codemode daemon               run the daemon in the foreground (internal)
+  cm intro
+      Print the instructions for the model: how to work through cm repl and
+      cm poll, and the globals. Give this text to any agent that has a shell.
 
-A script runs in the directory codemode repl was called from: $, file(), edit(),
+People and scripts:
+  cm status         scripts and background tasks still running
+  cm abort N        stop script #N and its shell commands
+  cm kill TASK      stop a background task (e.g. sh3)
+  cm stop           stop this project's daemon (VM state is lost)
+  cm api            print the globals as TypeScript declarations
+  cm tools [install [NAME...]]
+                    show or install the pinned rg, fd, jq, ast-grep
+                    (the daemon also fetches missing ones itself)
+  cm install-skill [--project]
+                    copy the skill to ~/.claude/skills/cm
+                    (or ./.claude/skills/cm with --project)
+  cm daemon         run the daemon in the foreground (internal)
+
+A script runs in the directory cm repl was called from: $, file(), edit(),
 write() and path.resolve() resolve relative paths there. The VM (and its variables)
 is shared by every directory of the same git repository.
 
-Environment: CODEMODE_SESSION (separate VM per value), CODEMODE_HOME (default ~/.codemode),
-CODEMODE_IDLE_MS (daemon exits when idle this long, default 6 h),
-CODEMODE_NO_DOWNLOAD=1 (never fetch the pinned tools).
-Rules: ~/.config/codemode/rules.json and <project>/.codemode/rules.json (see README).`;
+Environment: CM_SESSION (separate VM per value), CM_HOME (default ~/.cm),
+CM_IDLE_MS (daemon exits when idle this long, default 6 h),
+CM_NO_DOWNLOAD=1 (never fetch the pinned tools).
+Activation in Claude Code is manual: /cm in a session, or CM=1 with the plugin (see README).
+Rules: ~/.config/cm/rules.json and <project>/.cm/rules.json (see README).`;
 
 function die(msg: string, code = 2): never {
-  process.stderr.write(`codemode: ${msg}\n`);
+  process.stderr.write(`cm: ${msg}\n`);
   process.exit(code);
 }
 
@@ -77,7 +82,7 @@ function parseArgs(argv: string[]) {
 // ---------- talking to the daemon ----------
 
 async function call(p: SessionPaths, route: string, body?: unknown): Promise<any> {
-  const r = await fetch(`http://codemode${route}`, {
+  const r = await fetch(`http://cm${route}`, {
     unix: p.socket,
     method: body === undefined ? "GET" : "POST",
     headers: { "content-type": "application/json" },
@@ -128,7 +133,7 @@ async function ensureDaemon(p: SessionPaths) {
         cwd: p.project,
         detached: true,
         stdio: ["ignore", out, out],
-        env: { ...process.env, CODEMODE_DAEMON: "1" },
+        env: { ...process.env, CM_DAEMON: "1" },
       });
       child.unref();
     }
@@ -173,8 +178,12 @@ async function main() {
     case "daemon":
       await runDaemon(sessionPaths());
       return;
+    case "intro":
+      // The skill text without its frontmatter: the same instructions for any agent.
+      console.log(SKILL_MD.replace(/^---\n[\s\S]*?\n---\n+/, "").trim());
+      return;
     case "api": {
-      const m = SKILL_MD.match(/```ts\n(\/\/ codemode globals[\s\S]*?)```/);
+      const m = SKILL_MD.match(/```ts\n(\/\/ cm globals[\s\S]*?)```/);
       console.log(m ? m[1].trim() : "declarations block not found in SKILL.md");
       return;
     }
@@ -188,13 +197,13 @@ async function main() {
       console.log(`bundled tools dir: ${binDir()} (appended to PATH for $)`);
       for (const s of toolStatus()) {
         const pinned = TOOLS.find((t) => t.name === s.name)!;
-        console.log(`${s.name.padEnd(8)} ${s.state.padEnd(8)} ${s.path ?? (s.supported ? `run: codemode tools install ${s.name}` : `no pinned build here; fallback: ${FALLBACK[s.name]}`)}${s.state === "bundled" ? ` (${pinned.version})` : ""}`);
+        console.log(`${s.name.padEnd(8)} ${s.state.padEnd(8)} ${s.path ?? (s.supported ? `run: cm tools install ${s.name}` : `no pinned build here; fallback: ${FALLBACK[s.name]}`)}${s.state === "bundled" ? ` (${pinned.version})` : ""}`);
       }
       return;
     }
     case "install-skill": {
       const base = flags["--project"] ? path.join(process.cwd(), ".claude", "skills") : path.join(os.homedir(), ".claude", "skills");
-      const dir = path.join(base, "codemode");
+      const dir = path.join(base, "cm");
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, "SKILL.md"), SKILL_MD);
       console.log(`installed ${path.join(dir, "SKILL.md")}`);

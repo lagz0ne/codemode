@@ -6,14 +6,14 @@ import path from "node:path";
 import { binDir, ensureTools, installTool, pathWithBin, toolStatus, type ToolSpec } from "../src/toolchain.ts";
 import { makeRuntime, run, tmpdir } from "./helpers.ts";
 
-const oldHome = process.env.CODEMODE_HOME;
+const oldHome = process.env.CM_HOME;
 let home: string;
 let tgz: Buffer;
 let raw: Buffer;
 
 beforeAll(() => {
   home = tmpdir("cmtools-");
-  process.env.CODEMODE_HOME = home;
+  process.env.CM_HOME = home;
   const src = tmpdir("cmsrc-");
   fs.mkdirSync(path.join(src, "pkg-1.0"));
   fs.writeFileSync(path.join(src, "pkg-1.0", "zz-fake-tool"), "#!/bin/sh\necho fake-tool-ok\n");
@@ -22,8 +22,8 @@ beforeAll(() => {
   raw = Buffer.from("#!/bin/sh\necho raw-ok\n");
 });
 afterAll(() => {
-  if (oldHome === undefined) delete process.env.CODEMODE_HOME;
-  else process.env.CODEMODE_HOME = oldHome;
+  if (oldHome === undefined) delete process.env.CM_HOME;
+  else process.env.CM_HOME = oldHome;
 });
 
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");

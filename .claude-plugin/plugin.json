@@ -1,7 +1,7 @@
 {
-  "name": "codemode",
+  "name": "cm",
   "version": "0.1.0",
-  "description": "Code Mode for Claude Code: send whole plans as one JavaScript script to a persistent REPL (codemode repl / codemode poll).",
+  "description": "cm: send whole plans as one JavaScript script to a persistent REPL (cm repl / cm poll). Off until you run /cm:cm or set CM=1.",
   "author": { "name": "lagz0ne" },
   "license": "MIT",
   "repository": "https://github.com/lagz0ne/codemode"

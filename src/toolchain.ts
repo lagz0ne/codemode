@@ -1,14 +1,14 @@
 // Pinned command-line tools that scripts expect: rg, fd, jq, ast-grep.
 // Claude Code ships its own rg, so models write `rg` by habit; a host without
-// it fails with exit 127. codemode fetches pinned release binaries from the
+// it fails with exit 127. cm fetches pinned release binaries from the
 // projects' own GitHub releases, checks SHA-256, and puts them in
-// <CODEMODE_HOME>/bin, which is appended to PATH for `$` (a system copy wins).
+// <CM_HOME>/bin, which is appended to PATH for `$` (a system copy wins).
 // Same idea as @vscode/ripgrep's postinstall download, with fixed checksums.
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { codemodeHome } from "./session.ts";
+import { cmHome } from "./session.ts";
 
 export interface Asset {
   url: string;
@@ -97,7 +97,7 @@ export function platformKey(): PlatformKey | null {
 }
 
 export function binDir() {
-  return path.join(codemodeHome(), "bin");
+  return path.join(cmHome(), "bin");
 }
 
 /** PATH with the bundled bin dir appended (a system copy still wins). */
@@ -191,5 +191,5 @@ export async function ensureTools(opts: { names?: string[]; tools?: ToolSpec[]; 
 }
 
 export function downloadsDisabled() {
-  return process.env.CODEMODE_NO_DOWNLOAD === "1";
+  return process.env.CM_NO_DOWNLOAD === "1";
 }

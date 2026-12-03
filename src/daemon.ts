@@ -9,7 +9,7 @@ import { FALLBACK, TOOLS, downloadsDisabled, ensureTools, pathWithBin, toolStatu
 
 export const POLL_DEFAULT_MS = 100_000; // fits the Bash tool's 2-minute default timeout
 export const POLL_MAX_MS = 270_000; // ends before a 5-minute prompt cache expires
-const IDLE_MS = Number(process.env.CODEMODE_IDLE_MS || 6 * 3600_000);
+const IDLE_MS = Number(process.env.CM_IDLE_MS || 6 * 3600_000);
 
 export interface ReplRequest {
   code: string;
@@ -35,7 +35,7 @@ function callerDir(cwd: unknown): string | undefined {
 export async function runDaemon(p: SessionPaths) {
   fs.mkdirSync(p.dir, { recursive: true });
   const stateLost = fs.existsSync(p.epoch)
-    ? "REPL state was reset: the codemode daemon for this project restarted, so variables and functions from earlier scripts are gone. Define them again before use."
+    ? "REPL state was reset: the cm daemon for this project restarted, so variables and functions from earlier scripts are gone. Define them again before use."
     : undefined;
   fs.writeFileSync(p.epoch, `${process.pid} ${new Date().toISOString()}\n`);
 
@@ -48,10 +48,10 @@ export async function runDaemon(p: SessionPaths) {
     toolNote.set(
       t.name,
       !t.supported
-        ? `${t.name} is not installed and codemode has no pinned build for this platform.`
+        ? `${t.name} is not installed and cm has no pinned build for this platform.`
         : downloadsDisabled()
-          ? `${t.name} is not installed, and downloads are off (CODEMODE_NO_DOWNLOAD=1). Run codemode tools install, or install it yourself.`
-          : `${t.name} is not installed yet: codemode is fetching a pinned copy now. Try again in a few seconds.`,
+          ? `${t.name} is not installed, and downloads are off (CM_NO_DOWNLOAD=1). Run cm tools install, or install it yourself.`
+          : `${t.name} is not installed yet: cm is fetching a pinned copy now. Try again in a few seconds.`,
     );
   }
   let installing: Promise<unknown> | null = null;
@@ -60,7 +60,7 @@ export async function runDaemon(p: SessionPaths) {
       for (const r of rs) {
         if (r.ok) toolNote.delete(r.name);
         else toolNote.set(r.name, `${r.name} is missing and the pinned download failed (${r.message}).`);
-        console.error(`codemode tools: ${r.name}: ${r.message}`);
+        console.error(`cm tools: ${r.name}: ${r.message}`);
       }
       installing = null;
     });
@@ -107,13 +107,13 @@ export async function runDaemon(p: SessionPaths) {
             if (typeof r.code !== "string" || !r.code.trim()) return json({ error: "no code" }, 400);
             const id = rt.submit(r.code, { description: r.description, timeoutMs: r.timeoutMs, cwd: callerDir(r.cwd) });
             const receipt = `(dispatched #${id})`;
-            if (r.noWait) return json({ id, text: `${receipt} Sending it again would run it twice. Run codemode poll for its result.` });
+            if (r.noWait) return json({ id, text: `${receipt} Sending it again would run it twice. Run cm poll for its result.` });
             if (r.sync) await rt.waitSettled(id);
             else await rt.waitAttached(id, rt.detachMs + 2_000);
             // A short batch window so near-simultaneous events arrive together.
             await Bun.sleep(30);
             const state = rt.scriptState(id);
-            const hint = state && state !== "settled" ? `\n(#${id} is still ${state}. Its result arrives through codemode poll. Do not send it again: it would run twice.)` : "";
+            const hint = state && state !== "settled" ? `\n(#${id} is still ${state}. Its result arrives through cm poll. Do not send it again: it would run twice.)` : "";
             return json({ id, text: `${receipt}\n${rt.deliver()}${hint}` });
           }
           case "/poll": {
@@ -122,7 +122,7 @@ export async function runDaemon(p: SessionPaths) {
             if (got) return json({ text: rt.deliver() });
             const status = rt.statusLine();
             return json({
-              text: `(no pending events)${status ? `\nstill running: ${status}` : ""}\nThis means only that this call delivered nothing; run codemode poll again to keep waiting.`,
+              text: `(no pending events)${status ? `\nstill running: ${status}` : ""}\nThis means only that this call delivered nothing; run cm poll again to keep waiting.`,
             });
           }
           case "/status":
@@ -156,5 +156,5 @@ export async function runDaemon(p: SessionPaths) {
   setInterval(() => {
     if (Date.now() - lastRequest > IDLE_MS && rt.isIdle()) stop();
   }, 60_000).unref();
-  console.error(`codemode daemon ${process.pid} serving ${p.project} on ${p.socket}`);
+  console.error(`cm daemon ${process.pid} serving ${p.project} on ${p.socket}`);
 }
